@@ -1,0 +1,1164 @@
+[
+ {
+  "label": "Initialconds",
+  "key": "i",
+  "hint": "Integrate the equations",
+  "submenu": {
+   "title": "Integrate",
+   "default": 3,
+   "items": [
+    {
+     "label": "(R)ange",
+     "key": "r",
+     "hint": "Integrate over a range of parameters, init data, etc"
+    },
+    {
+     "label": "(2)par range",
+     "key": "2",
+     "hint": "Integrate over range of 2 parameters,init data, etc"
+    },
+    {
+     "label": "(L)ast",
+     "key": "l",
+     "hint": "Pick up from last step of previous solution"
+    },
+    {
+     "label": "(O)ld",
+     "key": "o",
+     "hint": "Use current initial data"
+    },
+    {
+     "label": "(G)o",
+     "key": "g",
+     "hint": "Use current initial data"
+    },
+    {
+     "label": "(M)ouse",
+     "key": "m",
+     "hint": "Specify initial data with mouse"
+    },
+    {
+     "label": "(S)hift",
+     "key": "s",
+     "hint": "Pick up from last step and shift T to latest time"
+    },
+    {
+     "label": "(N)ew",
+     "key": "n",
+     "hint": "Input new initial data"
+    },
+    {
+     "label": "s(H)oot",
+     "key": "h",
+     "hint": "Use the initial data from last shooting from fixed pt"
+    },
+    {
+     "label": "(F)ile",
+     "key": "f",
+     "hint": "Read init data from file"
+    },
+    {
+     "label": "form(U)la",
+     "key": "u",
+     "hint": "Type in function of 't' for t^th equation"
+    },
+    {
+     "label": "m(I)ce",
+     "key": "i",
+     "hint": "Repeated ICs using mouse "
+    },
+    {
+     "label": "DAE guess",
+     "key": "d",
+     "hint": "Guess new values for DAE"
+    },
+    {
+     "label": "(B)ackward",
+     "key": "b",
+     "hint": "Integrate backwards"
+    }
+   ]
+  }
+ },
+ {
+  "label": "Continue",
+  "key": "c",
+  "hint": "Continue integration for specified time"
+ },
+ {
+  "label": "Nullcline",
+  "key": "n",
+  "hint": "Draw nullclines",
+  "submenu": {
+   "title": "Nullclines",
+   "default": 0,
+   "items": [
+    {
+     "label": "(N)ew",
+     "key": "n",
+     "hint": "Compute new nullclines"
+    },
+    {
+     "label": "(R)estore",
+     "key": "r",
+     "hint": "Redraw last nullclines"
+    },
+    {
+     "label": "(A)uto",
+     "key": "a",
+     "hint": "Set automatic redraw -- X redraws when needed"
+    },
+    {
+     "label": "(M)anual",
+     "key": "m",
+     "hint": "Only redraw when asked (Redraw)"
+    },
+    {
+     "label": "(F)reeze",
+     "key": "f",
+     "hint": "Freeze multiple nullclines"
+    },
+    {
+     "label": "(S)ave",
+     "key": "s",
+     "hint": "Save nullcline values to a file"
+    }
+   ]
+  }
+ },
+ {
+  "label": "Dir.field/flow",
+  "key": "d",
+  "hint": "Direction fields and flows of the phaseplane",
+  "submenu": {
+   "title": "Two-D Fun",
+   "default": 0,
+   "items": [
+    {
+     "label": "(D)irect Field",
+     "key": "d",
+     "hint": "Draw vector field for 2D section"
+    },
+    {
+     "label": "(F)low",
+     "key": "f",
+     "hint": "Draw regular series of trajectories"
+    },
+    {
+     "label": "(N)o dir. fld.",
+     "key": "n",
+     "hint": " "
+    },
+    {
+     "label": "(C)olorize",
+     "key": "c",
+     "hint": "Color the PP on a grid"
+    },
+    {
+     "label": "(S)caled Dir.Fld",
+     "key": "s",
+     "hint": "Draw only directions"
+    }
+   ]
+  }
+ },
+ {
+  "label": "Window/zoom",
+  "key": "w",
+  "hint": "Change the size of two-dimensional view",
+  "submenu": {
+   "title": "Window",
+   "default": 0,
+   "items": [
+    {
+     "label": "(W)indow",
+     "key": "w",
+     "hint": "Manually choose 2D view"
+    },
+    {
+     "label": "(Z)oom In",
+     "key": "z",
+     "hint": "Zoom into with mouse"
+    },
+    {
+     "label": "Zoom (O)ut",
+     "key": "o",
+     "hint": "Zoom out with mouse"
+    },
+    {
+     "label": "(F)it",
+     "key": "f",
+     "hint": "Let XPP automatically choose window"
+    },
+    {
+     "label": "(D)efault",
+     "key": "d",
+     "hint": "Reset to default view"
+    },
+    {
+     "label": "(S)croll",
+     "key": "s",
+     "hint": "Scroll around the view"
+    }
+   ]
+  }
+ },
+ {
+  "label": "phAsespace",
+  "key": "a",
+  "hint": "Set up periodic/torus phase space",
+  "submenu": {
+   "title": "Torus",
+   "default": 1,
+   "items": [
+    {
+     "label": "(A)ll",
+     "key": "a",
+     "hint": "Each variable is on a circle"
+    },
+    {
+     "label": "(N)one",
+     "key": "n",
+     "hint": "No variable on circle"
+    },
+    {
+     "label": "(C)hoose",
+     "key": "c",
+     "hint": "Choose circle variables"
+    }
+   ]
+  }
+ },
+ {
+  "label": "Kinescope",
+  "key": "k",
+  "hint": "Take snapshots of the screen",
+  "submenu": {
+   "title": "Kinescope",
+   "default": 0,
+   "items": [
+    {
+     "label": "(C)apture",
+     "key": "c",
+     "hint": "Grab a screen shot"
+    },
+    {
+     "label": "(R)eset",
+     "key": "r",
+     "hint": "Clear all screen shots"
+    },
+    {
+     "label": "(P)layback",
+     "key": "p",
+     "hint": "Manually cycle thru screenshots"
+    },
+    {
+     "label": "(A)utoplay",
+     "key": "a",
+     "hint": "Continuously cycle through screen shots"
+    },
+    {
+     "label": "(S)ave",
+     "key": "s",
+     "hint": "Dump the screen shots to disk"
+    },
+    {
+     "label": "(M)ake AniGif",
+     "key": "m",
+     "hint": "Make animated gif file from screenshots"
+    }
+   ]
+  }
+ },
+ {
+  "label": "Graphic stuff",
+  "key": "g",
+  "hint": "Adding graphs,hard copy, etc",
+  "submenu": {
+   "title": "Curves",
+   "default": 0,
+   "items": [
+    {
+     "label": "(A)dd curve",
+     "key": "a",
+     "hint": "Add another curve to the current plot"
+    },
+    {
+     "label": "(D)elete last",
+     "key": "d",
+     "hint": "Delete last added plot"
+    },
+    {
+     "label": "(R)emove all",
+     "key": "r",
+     "hint": "Remove all the added plots except the main one"
+    },
+    {
+     "label": "(E)dit curve",
+     "key": "e",
+     "hint": "Edit parameters for a plot"
+    },
+    {
+     "label": "(P)ostscript",
+     "key": "p",
+     "hint": "Create a postscript file of current plot"
+    },
+    {
+     "label": "S(V)G",
+     "key": "v",
+     "hint": "Create a styleable svg file of current plot"
+    },
+    {
+     "label": "(F)reeze",
+     "key": "f",
+     "hint": "Options for permanently saving curve",
+     "submenu": {
+      "title": "Freeze",
+      "default": 0,
+      "items": [
+       {
+        "label": "(F)reeze",
+        "key": "f",
+        "hint": "Permanently keep main curve -- even after reintegrating"
+       },
+       {
+        "label": "(D)elete",
+        "key": "d",
+        "hint": "Delete specified frozen curve"
+       },
+       {
+        "label": "(E)dit",
+        "key": "e",
+        "hint": "Edit specified frozen curve"
+       },
+       {
+        "label": "(R)emove all",
+        "key": "r",
+        "hint": "Remove all frozen curves"
+       },
+       {
+        "label": "(K)ey",
+        "key": "k",
+        "hint": "Toggle key on/off",
+        "submenu": {
+         "title": "Key",
+         "default": 0,
+         "items": [
+          {
+           "label": "(N)o key",
+           "key": "n",
+           "hint": " "
+          },
+          {
+           "label": "(K)ey",
+           "key": "k",
+           "hint": " "
+          }
+         ]
+        }
+       },
+       {
+        "label": "(B)if.Diag",
+        "key": "b",
+        "hint": "Import bifurcation data"
+       },
+       {
+        "label": "(C)lr. BD",
+        "key": "c",
+        "hint": "Clear imported bifurcation curve"
+       },
+       {
+        "label": "(O)n freeze",
+        "key": "o",
+        "hint": "Automatically freeze after each integration"
+       }
+      ]
+     }
+    },
+    {
+     "label": "a(X)es opts",
+     "key": "x",
+     "hint": "Axes label sizes and zero axes for postscript"
+    },
+    {
+     "label": "exp(O)rt data",
+     "key": "o",
+     "hint": "Export the numbers used in the graphs on the screen"
+    },
+    {
+     "label": "(C)olormap",
+     "key": "c",
+     "hint": "Change colormap",
+     "submenu": {
+      "title": "Colormap",
+      "default": 0,
+      "items": [
+       {
+        "label": "(N)ormal",
+        "key": "n",
+        "hint": " blue-green-red"
+       },
+       {
+        "label": "(P)eriodic",
+        "key": "p",
+        "hint": "red-...-violet-red"
+       },
+       {
+        "label": "(H)ot",
+        "key": "h",
+        "hint": "black-red-yellow-white"
+       },
+       {
+        "label": "(C)ool",
+        "key": "c",
+        "hint": "pale cyan->pale yellow"
+       },
+       {
+        "label": "(B)lue-red",
+        "key": "b",
+        "hint": "blue-violet-red"
+       },
+       {
+        "label": "(G)ray",
+        "key": "g",
+        "hint": "black-white"
+       },
+       {
+        "label": "c(U)behelix",
+        "key": "u",
+        "hint": "helical luminence corrected"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
+  "label": "nUmerics",
+  "key": "u",
+  "hint": "Numerics options",
+  "panel": [
+   {
+    "label": "Total",
+    "key": "t",
+    "hint": "Total time to integrate eqns"
+   },
+   {
+    "label": "Start time",
+    "key": "s",
+    "hint": "Starting time -- T0"
+   },
+   {
+    "label": "tRansient",
+    "key": "r",
+    "hint": "Time to integrate before storing"
+   },
+   {
+    "label": "Dt",
+    "key": "d",
+    "hint": "Time step to use"
+   },
+   {
+    "label": "Ncline ctrl",
+    "key": "n",
+    "hint": "Mesh for nullclines"
+   },
+   {
+    "label": "sIng pt ctrl",
+    "key": "i",
+    "hint": "Numerical parameters for fixed points"
+   },
+   {
+    "label": "nOutput",
+    "key": "o",
+    "hint": "Number of steps per plotted point"
+   },
+   {
+    "label": "Bounds",
+    "key": "b",
+    "hint": "Maximum allowed size of any variable"
+   },
+   {
+    "label": "Method",
+    "key": "m",
+    "hint": "Integration method",
+    "submenu": {
+     "title": "Method",
+     "default": 3,
+     "items": [
+      {
+       "label": "(D)iscrete",
+       "key": "d",
+       "hint": "Discrete time -- difference equations"
+      },
+      {
+       "label": "(E)uler",
+       "key": "e",
+       "hint": "Euler method"
+      },
+      {
+       "label": "(M)od. Euler",
+       "key": "m",
+       "hint": "Heun method -- 2nd order Euler"
+      },
+      {
+       "label": "(R)unge-Kutta",
+       "key": "r",
+       "hint": "4th order Runge-Kutta"
+      },
+      {
+       "label": "(A)dams",
+       "key": "a",
+       "hint": "4th order predictor-corrector"
+      },
+      {
+       "label": "(G)ear",
+       "key": "g",
+       "hint": "Gear's method -- for stiff systems"
+      },
+      {
+       "label": "(V)olterra",
+       "key": "v",
+       "hint": "Integrator for Volterra equations"
+      },
+      {
+       "label": "(B)ackEul",
+       "key": "b",
+       "hint": "Implicit Euler scheme"
+      },
+      {
+       "label": "(Q)ualst.RK4",
+       "key": "q",
+       "hint": "4th order Runge-Kutta with adaptive steps <- RECOMMENDED"
+      },
+      {
+       "label": "(S)tiff",
+       "key": "s",
+       "hint": "Another stiff method if Gear fails"
+      },
+      {
+       "label": "(C)Vode",
+       "key": "c",
+       "hint": "Stiff - bad for discontinuous systems"
+      },
+      {
+       "label": "DoPri(5)",
+       "key": "5",
+       "hint": "Dormand-Prince5"
+      },
+      {
+       "label": "DoPri(8)3",
+       "key": "8",
+       "hint": "Dormand-Prince8(3)"
+      },
+      {
+       "label": "Rosen(2)3",
+       "key": "2",
+       "hint": "Rosenbrock(2,3) - good with discontinuties"
+      },
+      {
+       "label": "sYmplectic",
+       "key": "y",
+       "hint": "Symplectic - x''=F(x)"
+      }
+     ]
+    }
+   },
+   {
+    "label": "dElay",
+    "key": "e",
+    "hint": "Maximum delay and delay related stuff"
+   },
+   {
+    "label": "Color code",
+    "key": "c",
+    "hint": "Color trajectories according to velocity,etc",
+    "submenu": {
+     "title": "Color code",
+     "default": 0,
+     "items": [
+      {
+       "label": "(N)o color",
+       "key": "n",
+       "hint": " "
+      },
+      {
+       "label": "(V)elocity",
+       "key": "v",
+       "hint": "Color according to magnitude of derivative"
+      },
+      {
+       "label": "(A)nother quantity",
+       "key": "a",
+       "hint": "Color according to height of Z-axis"
+      }
+     ]
+    }
+   },
+   {
+    "label": "stocHast",
+    "key": "h",
+    "hint": "Curve fitting, FFT, mean, variance, seed, etc",
+    "submenu": {
+     "title": "Stochastic",
+     "default": 0,
+     "items": [
+      {
+       "label": "New seed",
+       "key": "n",
+       "hint": "Seed random number generator"
+      },
+      {
+       "label": "Compute",
+       "key": "c",
+       "hint": "Run many simulations to get average trajectory"
+      },
+      {
+       "label": "Data",
+       "key": "d",
+       "hint": "Get data from last simulation"
+      },
+      {
+       "label": "Mean",
+       "key": "m",
+       "hint": "Load average trajectory from many runs"
+      },
+      {
+       "label": "Variance",
+       "key": "v",
+       "hint": "Load variance of from many runs"
+      },
+      {
+       "label": "Histogram",
+       "key": "h",
+       "hint": "Compute histogram"
+      },
+      {
+       "label": "Old hist",
+       "key": "o",
+       "hint": "Reload last histogram"
+      },
+      {
+       "label": "Fourier",
+       "key": "f",
+       "hint": "Fourier series of trajectory"
+      },
+      {
+       "label": "Power",
+       "key": "p",
+       "hint": "Power spectrum/phase"
+      },
+      {
+       "label": "fIt data",
+       "key": "i",
+       "hint": "Fit data from file to trajectory"
+      },
+      {
+       "label": "Stat",
+       "key": "s",
+       "hint": "Get mean/variance of single trajectory"
+      },
+      {
+       "label": "Liapunov",
+       "key": "l",
+       "hint": "Compute maximal Liapunov exponent"
+      },
+      {
+       "label": "stAutocor",
+       "key": "a",
+       "hint": "Compute spike-time autocorrel"
+      },
+      {
+       "label": "Xcorrel etc",
+       "key": "x",
+       "hint": "Compute correlations - subtracting mean"
+      },
+      {
+       "label": "spEc.dns",
+       "key": "e",
+       "hint": "Compute windowed spectral density"
+      },
+      {
+       "label": "2D-hist",
+       "key": "2",
+       "hint": "Compute two-variable histograms"
+      }
+     ]
+    }
+   },
+   {
+    "label": "Poincare map",
+    "key": "p",
+    "hint": "Define Poincare map parameters",
+    "submenu": {
+     "title": "Poincare map",
+     "default": 0,
+     "items": [
+      {
+       "label": "(N)one",
+       "key": "n",
+       "hint": "Turn off Poincare map"
+      },
+      {
+       "label": "(S)ection",
+       "key": "s",
+       "hint": "Define section for Poincare map"
+      },
+      {
+       "label": "(M)ax/min",
+       "key": "m",
+       "hint": "Compute Poincare map on maximum/minimum of variable"
+      },
+      {
+       "label": "(P)eriod",
+       "key": "p",
+       "hint": "Compute map based on period between events"
+      }
+     ]
+    }
+   },
+   {
+    "label": "rUelle plot",
+    "key": "u",
+    "hint": "Define shifted plots"
+   },
+   {
+    "label": "looKup",
+    "key": "k",
+    "hint": "Modify lookup tables"
+   },
+   {
+    "label": "bndVal",
+    "key": "v",
+    "hint": "Numerical setup for boundary value solver"
+   },
+   {
+    "label": "Averaging",
+    "key": "a",
+    "hint": "Compute adjoint and averaged functions",
+    "submenu": {
+     "title": "Adjoint",
+     "default": 0,
+     "items": [
+      {
+       "label": "(N)ew adj",
+       "key": "n",
+       "hint": "Compute a new adjoint function"
+      },
+      {
+       "label": "(M)ake H",
+       "key": "m",
+       "hint": "Compute averaging interaction function"
+      },
+      {
+       "label": "(A)djoint",
+       "key": "a",
+       "hint": "Load computed adjoint"
+      },
+      {
+       "label": "(O)rbit",
+       "key": "o",
+       "hint": "Load computed orbit"
+      },
+      {
+       "label": "(H)fun",
+       "key": "h",
+       "hint": "Load computed interaction function"
+      },
+      {
+       "label": "(P)arameters",
+       "key": "p",
+       "hint": "Adjoint numerical parameters"
+      },
+      {
+       "label": "(R)ange",
+       "key": "r",
+       "hint": "Range over stuff to computte many adjoints"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "label": "File",
+  "key": "f",
+  "hint": "Quit, save stuff, etc",
+  "panel": [
+   {
+    "label": "Prt src",
+    "key": "p",
+    "hint": "Display source and active comments"
+   },
+   {
+    "label": "Write set",
+    "key": "w",
+    "hint": "Save information for restart"
+   },
+   {
+    "label": "Read set",
+    "key": "r",
+    "hint": "Read information for restart"
+   },
+   {
+    "label": "Auto",
+    "key": "a",
+    "hint": "Run AUTO, the bifurcation package"
+   },
+   {
+    "label": "Calculator",
+    "key": "c",
+    "hint": "A little calculator -- press ESC to exit"
+   },
+   {
+    "label": "Edit",
+    "key": "e",
+    "hint": "Edit right-hand sides or functions or auxiliaries",
+    "submenu": {
+     "title": "Edit Stuff",
+     "default": 0,
+     "items": [
+      {
+       "label": "RHS's",
+       "key": "r",
+       "hint": "Edit right-hand sides and auxiliaries"
+      },
+      {
+       "label": "Functions",
+       "key": "f",
+       "hint": "Edit function definitions"
+      },
+      {
+       "label": "Save as",
+       "key": "s",
+       "hint": "Save current file with new defs"
+      },
+      {
+       "label": "Load DLL",
+       "key": "l",
+       "hint": "Load external C right-hand sides"
+      }
+     ]
+    }
+   },
+   {
+    "label": "Save info",
+    "key": "s",
+    "hint": "Save info about simulation in human readable format"
+   },
+   {
+    "label": "Bell off",
+    "key": "b",
+    "hint": "Turn bell on/off"
+   },
+   {
+    "label": "Help",
+    "key": "h",
+    "hint": "Browser help"
+   },
+   {
+    "label": "Quit",
+    "key": "q",
+    "hint": "Duh!"
+   },
+   {
+    "label": "Transpose",
+    "key": "t",
+    "hint": "Transpose storage"
+   },
+   {
+    "label": "tIps",
+    "key": "i",
+    "hint": "Turn off these silly tips"
+   },
+   {
+    "label": "Get par set",
+    "key": "g",
+    "hint": "Set predefined parameters",
+    "submenu": {
+     "title": "Param set",
+     "default": 0,
+     "items": [
+      {
+       "label": "a: vvst",
+       "key": "a",
+       "hint": " "
+      },
+      {
+       "label": "b: pp",
+       "key": "b",
+       "hint": " "
+      },
+      {
+       "label": "c: snic",
+       "key": "c",
+       "hint": " "
+      },
+      {
+       "label": "d: hopf",
+       "key": "d",
+       "hint": " "
+      },
+      {
+       "label": "e: hom",
+       "key": "e",
+       "hint": " "
+      },
+      {
+       "label": "f: cool",
+       "key": "f",
+       "hint": " "
+      }
+     ]
+    }
+   },
+   {
+    "label": "cLone",
+    "key": "l",
+    "hint": "Clone the ode file"
+   },
+   {
+    "label": ".Xpprc",
+    "key": "x",
+    "hint": "Edit your .xpprc preferences file"
+   },
+   {
+    "label": "tUtorial",
+    "key": "u",
+    "hint": "Run a quick tutorial on XPPAUT"
+   }
+  ]
+ },
+ {
+  "label": "Parameters",
+  "key": "p",
+  "hint": "Change problem parameters"
+ },
+ {
+  "label": "Erase",
+  "key": "e",
+  "hint": "Clear screen"
+ },
+ {
+  "label": "Makewindow",
+  "key": "m",
+  "hint": "Create other windows",
+  "submenu": {
+   "title": "Make window",
+   "default": 0,
+   "items": [
+    {
+     "label": "(C)reate",
+     "key": "c",
+     "hint": "Create new window"
+    },
+    {
+     "label": "(K)ill all",
+     "key": "k",
+     "hint": "Delete all but main window"
+    },
+    {
+     "label": "(D)estroy",
+     "key": "d",
+     "hint": "Delete last window"
+    },
+    {
+     "label": "(B)ottom",
+     "key": "b",
+     "hint": "Place current window at bottom"
+    },
+    {
+     "label": "(A)uto",
+     "key": "a",
+     "hint": "Automatically redraw"
+    },
+    {
+     "label": "(M)anual",
+     "key": "m",
+     "hint": "Redraw only when requested"
+    },
+    {
+     "label": "(S)imPlot On",
+     "key": "s",
+     "hint": "Plot all graphs simultaneously -- slows you down"
+    }
+   ]
+  }
+ },
+ {
+  "label": "Text,etc",
+  "key": "t",
+  "hint": "Add fancy text and lines,arrows",
+  "submenu": {
+   "title": "Text,etc",
+   "default": 0,
+   "items": [
+    {
+     "label": "(T)ext",
+     "key": "t",
+     "hint": "Create text labels in different fonts "
+    },
+    {
+     "label": "(A)rrow",
+     "key": "a",
+     "hint": "Add arrows to trajectories"
+    },
+    {
+     "label": "(P)ointer",
+     "key": "p",
+     "hint": "Create lines with arrowheads"
+    },
+    {
+     "label": "(M)arker",
+     "key": "m",
+     "hint": "Add squares, circles, etc to plot"
+    },
+    {
+     "label": "(E)dit",
+     "key": "e",
+     "hint": "Change properties, delete, or move existing add-on",
+     "submenu": {
+      "title": "Edit",
+      "default": 0,
+      "items": [
+       {
+        "label": "(M)ove",
+        "key": "m",
+        "hint": "Move the selected item"
+       },
+       {
+        "label": "(C)hange",
+        "key": "c",
+        "hint": "Change properties of selected item"
+       },
+       {
+        "label": "(D)elete",
+        "key": "d",
+        "hint": "Delete selected item"
+       }
+      ]
+     }
+    },
+    {
+     "label": "(D)elete all",
+     "key": "d",
+     "hint": "Delete all text, markers, arrows"
+    },
+    {
+     "label": "marker(S)",
+     "key": "s",
+     "hint": "Create many markers based on browser data"
+    }
+   ]
+  }
+ },
+ {
+  "label": "Sing pts",
+  "key": "s",
+  "hint": "Find fixed points and stability",
+  "submenu": {
+   "title": "Equilibria",
+   "default": 1,
+   "items": [
+    {
+     "label": "(G)o",
+     "key": "g",
+     "hint": "Find fixed points over range of parameter"
+    },
+    {
+     "label": "(M)ouse",
+     "key": "m",
+     "hint": " "
+    },
+    {
+     "label": "(R)ange",
+     "key": "r",
+     "hint": "Use mouse to guess fixed point"
+    },
+    {
+     "label": "monte(C)ar",
+     "key": "c",
+     "hint": "Monte carlo search for fixed points"
+    }
+   ]
+  }
+ },
+ {
+  "label": "Viewaxes",
+  "key": "v",
+  "hint": "Change 2 or 3d views",
+  "submenu": {
+   "title": "Axes",
+   "default": 0,
+   "items": [
+    {
+     "label": "2D",
+     "key": "2",
+     "hint": "Two-dimensional view settings"
+    },
+    {
+     "label": "3D",
+     "key": "3",
+     "hint": "Three-dimensional view settings"
+    },
+    {
+     "label": "Array",
+     "key": "a",
+     "hint": "Plot array "
+    },
+    {
+     "label": "Toon",
+     "key": "t",
+     "hint": "Animation window"
+    }
+   ]
+  }
+ },
+ {
+  "label": "Xi vs t",
+  "key": "x",
+  "hint": "Plot variable vs time"
+ },
+ {
+  "label": "Restore",
+  "key": "r",
+  "hint": "Redraw the graph "
+ },
+ {
+  "label": "3d-params",
+  "key": "3",
+  "hint": "Set parameters for 3D view"
+ },
+ {
+  "label": "Bndryval",
+  "key": "b",
+  "hint": "Run boundary value solver",
+  "submenu": {
+   "title": "Bndry Value Prob",
+   "default": 1,
+   "items": [
+    {
+     "label": "(R)ange",
+     "key": "r",
+     "hint": "Solve BVP over range of parameters"
+    },
+    {
+     "label": "(N)o show",
+     "key": "n",
+     "hint": "Don't show any but final step"
+    },
+    {
+     "label": "(S)how",
+     "key": "s",
+     "hint": "Show each step of iteration"
+    },
+    {
+     "label": "(P)eriodic",
+     "key": "p",
+     "hint": "Solve BVP with periodic conditions"
+    }
+   ]
+  }
+ }
+]

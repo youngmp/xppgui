@@ -1,0 +1,399 @@
+"""
+Native dialogs for the questions XPP asks (menus, prompts, forms,
+yes/no, messages, file names, check lists).
+
+The core calls these on the XPP thread.  QtUI hands each request to the
+GUI thread and blocks the XPP thread until the user answers, so from
+XPP's point of view the call is as modal as its own X dialogs were.
+"""
+import os
+import re
+import threading
+
+from PySide6.QtCore import QObject, Qt, Signal, Slot, QTimer, QUrl
+from PySide6.QtGui import QCursor, QDesktopServices, QKeySequence, QAction
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog,
+                               QDialogButtonBox, QFileDialog, QFormLayout,
+                               QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+                               QMenu, QMessageBox, QPushButton, QRadioButton,
+                               QScrollArea, QVBoxLayout, QWidget, QButtonGroup,
+                               QWidgetAction, QCompleter)
+
+from . import core as X
+
+
+def clean_label(s, key=None):
+    """Display form of XPP's menu labels, which mark the shortcut letter:
+    '(R)ange' -> 'Range', 's(H)oot' -> 'Shoot', 'S(V)G' -> 'SVG',
+    'phAsespace' (key a) -> 'Phasespace', 'DoPri(5)' -> 'DoPri5'."""
+    out = []
+    i = 0
+    while i < len(s):
+        ch = s[i]
+        if ch == "(" and i + 2 < len(s) and s[i + 2] == ")":
+            c = s[i + 1]
+            prev = out[-1] if out else ""
+            out.append(c.lower() if prev.islower() else c)
+            i += 3
+            continue
+        out.append(ch)
+        i += 1
+    t = "".join(out).strip()
+    if key and key.isalpha():
+        k = key.upper()
+        for j in range(1, len(t)):
+            if t[j] == k and t[j - 1].islower():
+                t = t[:j] + t[j].lower() + t[j + 1:]
+                break
+    t = t.replace("[Esc]-", "")
+    return t[:1].upper() + t[1:] if t else s
+
+
+def key_label(k):
+    if k == "\x1b":
+        return "Esc"
+    if k == "\r":
+        return "Enter"
+    return k.upper() if k.isalpha() else k
+
+
+class _MenuRow(QWidget):
+    """A pop-up menu row: label, hint underneath, shortcut key on the right."""
+
+    def __init__(self, label, key, hint, parent=None):
+        super().__init__(parent)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(8, 2, 8, 2)
+        col = QVBoxLayout()
+        col.setSpacing(0)
+        a = QLabel(label)
+        a.setObjectName("menuLabel")
+        col.addWidget(a)
+        if hint:
+            h = QLabel(hint)
+            h.setObjectName("menuHint")
+            col.addWidget(h)
+        lay.addLayout(col, 1)
+        k = QLabel(key_label(key))
+        k.setObjectName("keycap")
+        k.setAlignment(Qt.AlignCenter)
+        lay.addWidget(k)
+
+
+def run_popup(title, items, keys, hints, default, pos=None, parent=None):
+    """Show XPP's pop-up list as a menu; return the chosen key code or 27."""
+    m = QMenu(parent)
+    m.setObjectName("xppPopup")
+    m.setToolTipsVisible(True)
+    head = QAction(clean_label(title).strip() or "Menu", m)
+    head.setEnabled(False)
+    m.addAction(head)
+    m.addSeparator()
+    chosen = {}
+    first = None
+    for i, (label, key) in enumerate(zip(items, keys)):
+        hint = hints[i] if i < len(hints) else ""
+        act = QWidgetAction(m)
+        row = _MenuRow(clean_label(label, key), key, hint)
+        act.setDefaultWidget(row)
+        act.setData(ord(key))
+        m.addAction(act)
+        chosen[key.lower()] = act
+        if i == default:
+            first = act
+    # typing the key letter picks the entry, as in XPP
+    def key_filter(ev, _m=m):
+        return False
+    m.installEventFilter(_KeyPicker(m, chosen))
+    if first:
+        m.setActiveAction(first)
+    act = m.exec(pos or QCursor.pos())
+    if act is None:
+        return getattr(m, "_picked", 27)
+    d = act.data()
+    return int(d) if d is not None else 27
+
+
+class _KeyPicker(QObject):
+    def __init__(self, menu, mapping):
+        super().__init__(menu)
+        self.menu, self.mapping = menu, mapping
+
+    def eventFilter(self, obj, ev):
+        if ev.type() == ev.Type.KeyPress:
+            t = ev.text().lower()
+            if t and t in self.mapping:
+                self.menu._picked = ord(t)
+                self.menu.close()
+                return True
+            if ev.key() == Qt.Key_Escape:
+                self.menu._picked = 27
+        return False
+
+
+class Prompt(QDialog):
+    """One value, as XPP's command-line prompts.  '%expr' is evaluated by
+    XPP's calculator exactly as before."""
+
+    def __init__(self, title, label, value, parent=None, ok="OK", cancel="Cancel"):
+        super().__init__(parent)
+        self.setWindowTitle(title or "XPP")
+        self.setObjectName("prompt")
+        lay = QVBoxLayout(self)
+        q = QLabel(label.strip().rstrip(":") if label else "")
+        q.setObjectName("promptLabel")
+        q.setWordWrap(True)
+        lay.addWidget(q)
+        self.edit = QLineEdit(value)
+        self.edit.selectAll()
+        self.edit.setMinimumWidth(320)
+        lay.addWidget(self.edit)
+        bb = QDialogButtonBox()
+        bb.addButton(ok or "OK", QDialogButtonBox.AcceptRole)
+        bb.addButton(cancel or "Cancel", QDialogButtonBox.RejectRole)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+
+
+class Form(QDialog):
+    """XPP's multi-field boxes (Range integrate, AUTO numerics, ...)."""
+
+    def __init__(self, title, names, values, lists, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(title or "XPP")
+        self.setObjectName("form")
+        outer = QVBoxLayout(self)
+        h = QLabel(title)
+        h.setObjectName("formTitle")
+        outer.addWidget(h)
+        inner = QWidget()
+        grid = QFormLayout(inner)
+        grid.setLabelAlignment(Qt.AlignRight)
+        self.edits = []
+        for i, (nm, val) in enumerate(zip(names, values)):
+            choices = None
+            label = nm
+            if nm.startswith("*"):
+                m = re.match(r"\*(\d+)(.*)", nm)
+                if m:
+                    choices = lists.get(int(m.group(1)))
+                    label = m.group(2)
+            if choices:
+                w = QComboBox()
+                w.setEditable(True)
+                w.addItems(choices)
+                w.setCurrentText(val)
+                w.completer().setCaseSensitivity(Qt.CaseInsensitive)
+                self.edits.append(w.lineEdit())
+            else:
+                w = QLineEdit(val)
+                self.edits.append(w)
+            grid.addRow(label.rstrip(":") + ":", w)
+        if len(names) > 12:
+            sc = QScrollArea()
+            sc.setWidget(inner)
+            sc.setWidgetResizable(True)
+            sc.setMinimumHeight(420)
+            outer.addWidget(sc)
+        else:
+            outer.addWidget(inner)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        outer.addWidget(bb)
+        if self.edits:
+            self.edits[0].setFocus()
+            self.edits[0].selectAll()
+
+    def values(self):
+        return [e.text() for e in self.edits]
+
+
+class ChoiceDialog(QDialog):
+    def __init__(self, title, names, checks, radio, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(title or "XPP")
+        lay = QVBoxLayout(self)
+        h = QLabel(title)
+        h.setObjectName("formTitle")
+        lay.addWidget(h)
+        self.boxes = []
+        group = QButtonGroup(self) if radio else None
+        for nm, c in zip(names, checks):
+            b = QRadioButton(nm) if radio else QCheckBox(nm)
+            b.setChecked(bool(c))
+            if group:
+                group.addButton(b)
+            lay.addWidget(b)
+            self.boxes.append(b)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+
+
+class _Bridge(QObject):
+    request = Signal(object)
+
+
+class QtUI(X.HeadlessUI):
+    """Answers the core's requests with Qt dialogs, on the GUI thread."""
+
+    def __init__(self, win):
+        self.win = win          # MainWindow
+        self.core = None
+        self._bridge = _Bridge()
+        self._bridge.request.connect(self._on_request, Qt.QueuedConnection)
+
+    # run fn on the GUI thread and wait for it
+    def _gui(self, fn):
+        if threading.current_thread() is threading.main_thread():
+            return fn()
+        box, done = [], threading.Event()
+        self._bridge.request.emit((fn, box, done))
+        done.wait()
+        return box[0] if box else None
+
+    @Slot(object)
+    def _on_request(self, item):
+        fn, box, done = item
+        try:
+            box.append(fn())
+        except Exception:
+            import traceback
+            traceback.print_exc()
+        finally:
+            done.set()
+
+    def _parent(self):
+        return QApplication.activeWindow() or self.win
+
+    # -- requests ----------------------------------------------------------
+    def popup(self, q):
+        q.result = self._gui(lambda: run_popup(q.title, q.items, q.keys[:q.n], q.hints,
+                                               q.default, self.win.popup_pos(), self._parent()))
+
+    def string(self, q):
+        def ask():
+            d = Prompt(self.win.windowTitle(), q.msg, q.value, self._parent())
+            ok = d.exec() == QDialog.Accepted
+            return ok, d.edit.text()
+        ok, text = self._gui(ask)
+        q.result = 1 if ok else 0
+        if ok:
+            q.value = text
+
+    def sbox(self, q):
+        lists = {}
+        for nm in q.items:
+            m = re.match(r"\*(\d+)", nm)
+            if m:
+                k = int(m.group(1))
+                if k not in lists:
+                    lists[k] = self.core.name_list(k) if 0 <= k <= 3 else None
+
+        def ask():
+            d = Form(q.title, q.items, q.values, lists, self._parent())
+            ok = d.exec() == QDialog.Accepted
+            return ok, d.values()
+        ok, vals = self._gui(ask)
+        if ok:
+            q.values = vals
+            q.result = X.DONE_ALL
+        else:
+            q.result = X.FORGET_ALL
+
+    def two(self, q):
+        def ask():
+            mb = QMessageBox(self._parent())
+            mb.setWindowTitle(q.title or "XPP")
+            mb.setText(q.msg)
+            b1 = mb.addButton(clean_label(q.s1), QMessageBox.AcceptRole)
+            b2 = mb.addButton(clean_label(q.s2), QMessageBox.RejectRole)
+            mb.setDefaultButton(b1)
+            mb.setEscapeButton(b2)
+            mb.exec()
+            return ord(q.keys[0]) if mb.clickedButton() is b1 else ord(q.keys[1])
+        q.result = self._gui(ask)
+
+    def respond(self, q):
+        def ask():
+            mb = QMessageBox(self._parent())
+            mb.setWindowTitle("XPP")
+            mb.setText(q.msg)
+            mb.addButton(clean_label(q.s1) or "OK", QMessageBox.AcceptRole)
+            mb.exec()
+        self._gui(ask)
+        q.result = 0
+
+    def dialog(self, q):
+        def ask():
+            d = Prompt(q.title, q.msg, q.value, self._parent(), q.s1, q.s2)
+            ok = d.exec() == QDialog.Accepted
+            return ok, d.edit.text()
+        ok, text = self._gui(ask)
+        q.result = X.DONE_ALL if ok else X.FORGET_ALL
+        if ok:
+            q.value = text
+
+    def choice(self, q):
+        def ask():
+            d = ChoiceDialog(q.title, q.items, q.checks, q.default == 0, self._parent())
+            ok = d.exec() == QDialog.Accepted
+            return ok, [1 if b.isChecked() else 0 for b in d.boxes]
+        ok, checks = self._gui(ask)
+        if ok:
+            q.checks = checks
+            q.result = X.DONE_ALL
+        else:
+            q.result = X.FORGET_ALL
+
+    def file(self, q):
+        def ask():
+            start = q.value or os.getcwd()
+            pat = q.s1 or "*"
+            filt = "%s (%s);;All files (*)" % (pat, pat) if pat != "*" else "All files (*)"
+            dlg = QFileDialog(self._parent(), q.title or "File", start, filt)
+            dlg.setFileMode(QFileDialog.AnyFile)
+            dlg.setOption(QFileDialog.DontConfirmOverwrite, True)
+            dlg.setAcceptMode(QFileDialog.AcceptOpen)
+            if os.path.isdir(start):
+                dlg.setDirectory(start)
+            else:
+                dlg.setDirectory(os.path.dirname(os.path.abspath(start)))
+                dlg.selectFile(os.path.basename(start))
+            if dlg.exec() == QDialog.Accepted and dlg.selectedFiles():
+                return dlg.selectedFiles()[0]
+            return None
+        path = self._gui(ask)
+        if path:
+            q.value = path
+            q.result = 1
+        else:
+            q.result = 0
+
+    def log(self, text):
+        self.win.log.append(text)
+
+    def console(self, text):
+        self.win.log.append(text)
+
+    def bell(self):
+        self.win.bell_signal.emit()
+
+    def message(self, text, win):
+        self.win.banner_signal.emit(text, int(win))
+
+    def window_gone(self, win):
+        self.win.gone_signal.emit(int(win))
+
+    def open_url(self, target, edit):
+        self.win.open_signal.emit(target, int(edit))
+
+    def exited(self, code):
+        self.win.exit_signal.emit(int(code))
+
+    def idle(self):
+        snap = self.win.collect_snapshot()   # on the XPP thread
+        self.win.idle_signal.emit(snap)

@@ -1,0 +1,146 @@
+# Builds the XPP applications and tests each one on its own OS.
+#
+#   bundle   (Linux)  cross-builds all three apps with zig:
+#                     XPP-macOS-universal.zip, XPP-Windows-x64.zip, XPP-Linux-x86_64.tar.xz
+#   macos    signs XPP.app (ad hoc), runs its self-test on Apple Silicon and on Intel
+#   windows  runs XPP.exe's self-test
+#   linux    runs the headless command sweep and the app's self-test
+#   release  on a v* tag, attaches the apps to a GitHub release
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install ziglang==0.17.0 PySide6-Essentials==6.7.3
+      - uses: actions/cache@v4
+        with:
+          path: build/downloads
+          key: downloads-${{ hashFiles('packaging/build_bundle.py') }}
+      - name: Build apps
+        run: |
+          python packaging/build_bundle.py --target macos
+          python packaging/build_bundle.py --target windows
+          python packaging/build_bundle.py --target linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apps
+          path: dist/*
+          compression-level: 0
+
+  macos:
+    needs: bundle
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]   # Apple Silicon, Intel
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: apps}
+      - name: Unpack and sign
+        run: |
+          ditto -x -k XPP-macOS-universal.zip .
+          lipo -info XPP.app/Contents/MacOS/XPP
+          # ad-hoc sign every binary, then seal the bundle (the Qt frameworks
+          # in the PySide6 wheel are flattened, so no --deep)
+          find XPP.app/Contents/Resources -type f \( -name '*.so' -o -name '*.dylib' -o -perm -u+x \) \
+            -exec sh -c 'file -b "$1" | grep -q Mach-O && codesign --force --sign - "$1"' _ {} \;
+          codesign --force --sign - XPP.app
+          codesign --verify --verbose XPP.app
+          rm XPP-macOS-universal.zip
+          ditto -c -k --keepParent XPP.app XPP-macOS-universal.zip
+      - name: Self-test
+        run: XPP.app/Contents/MacOS/XPP --selftest "$PWD/selftest"
+      - name: No window cascade (real AppKit file-open events)
+        run: |
+          # macOS delivers command-line file names as "open file" events;
+          # that once made each new window open another.  Start the app both
+          # ways a second window is started and require exactly one process.
+          ODE="$PWD/XPP.app/Contents/Resources/python/lib/python3.12/site-packages/xppgui/data/ode/lecar.ode"
+          count() { pgrep -f "XPP.app/Contents/MacOS/XPP" | wc -l | tr -d ' '; }
+          XPP.app/Contents/MacOS/XPP "$ODE" & sleep 20; n1=$(count); pkill -9 -f XPP.app/Contents/MacOS/XPP; sleep 2
+          XPP_OPEN_FILE="$ODE" XPP.app/Contents/MacOS/XPP & sleep 20; n2=$(count); pkill -9 -f XPP.app/Contents/MacOS/XPP
+          echo "processes: argv=$n1 env=$n2"
+          test "$n1" = 1 && test "$n2" = 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest-${{ matrix.runner }}
+          path: selftest
+      - uses: actions/upload-artifact@v4
+        if: matrix.runner == 'macos-15'
+        with:
+          name: macos-signed
+          path: XPP-macOS-universal.zip
+          compression-level: 0
+
+  windows:
+    needs: bundle
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: apps}
+      - name: Unpack
+        run: Expand-Archive XPP-Windows-x64.zip -DestinationPath .
+      - name: Self-test
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath XPP\XPP.exe -ArgumentList '--selftest', "$PWD\selftest" -Wait -PassThru
+          Get-Content selftest\results.txt
+          exit $p.ExitCode
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest-windows
+          path: selftest
+
+  linux:
+    needs: bundle
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: apps}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+      - name: Command sweep (core, from source)
+        run: |
+          pip install PySide6-Essentials==6.7.3
+          python core/build_core.py
+          python tests/sweep.py
+          pip install pytest
+          python -m pytest -q tests/test_open_windows.py
+      - name: App self-test
+        run: |
+          tar xJf XPP-Linux-x86_64.tar.xz
+          XPP/XPP --selftest "$PWD/selftest"
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, windows, linux]
+    runs-on: ubuntu-24.04
+    permissions: {contents: write}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: apps}
+      - uses: actions/download-artifact@v4
+        with: {name: macos-signed, path: signed}
+      - run: mv signed/XPP-macOS-universal.zip .
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            XPP-macOS-universal.zip
+            XPP-Windows-x64.zip
+            XPP-Linux-x86_64.tar.xz
