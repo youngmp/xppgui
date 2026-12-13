@@ -52,11 +52,12 @@ def app_launcher():
     the interpreter (sys.executable is XPP.exe / XPP when the app embeds
     Python).  Passing "-m xppgui" to the launcher made XPP read "-m" as an
     option and "xppgui" as the model name."""
-    for cand in (os.environ.get("XPP_LAUNCHER"), sys.executable):
-        if cand and os.path.isfile(cand):
-            name = os.path.splitext(os.path.basename(cand))[0].lower()
-            if name == "xpp":
-                return cand
+    launcher = os.environ.get("XPP_LAUNCHER")
+    if launcher and os.path.isfile(launcher):
+        return launcher
+    exe = sys.executable or ""
+    if os.path.isfile(exe) and os.path.splitext(os.path.basename(exe))[0].lower() == "xpp":
+        return exe
     return None
 
 
@@ -595,6 +596,7 @@ class MainWindow(QMainWindow):
     def _on_idle(self, snap):
         first = not self.snapshot
         self.snapshot = snap
+        self._track_toplevels()
         report = os.environ.get("XPP_REPORT_LOADED")
         if first and report:
             # self-test of File > Open: say which model this window loaded, quit
@@ -671,14 +673,19 @@ class MainWindow(QMainWindow):
         if not self.ids:
             return
         native = {self.ids.get(n) for n in NATIVE_TOPLEVELS}
-        auto_base = self.ids.get("auto.base") or (self.snapshot.get("auto") or {}).get("base")
+        # read XPP's AUTO window id now: the idle snapshot can be older than
+        # the window, which left a new AUTO window unrecognised (seen on macOS)
+        auto_base = self.core.window("auto.base")
         for w in self.core.children(1):
             info = self.core.info(w)
             if not info:
                 continue
-            if info.mapped and auto_base and w == auto_base or \
-                    (info.mapped and (self.snapshot.get("auto") or {}).get("base") == w):
-                if not self.auto_win or not self.auto_win.isVisible():
+            if auto_base and w == auto_base:
+                stray = self.generic.pop(w, None)   # shown before it was recognised
+                if stray is not None:
+                    stray.hide()
+                    stray.deleteLater()
+                if info.mapped and (not self.auto_win or not self.auto_win.isVisible()):
                     self.show_auto()
                 continue
             if w in native:
@@ -698,7 +705,7 @@ class MainWindow(QMainWindow):
         if g:
             g.hide()
             g.deleteLater()
-        a = (self.snapshot.get("auto") or {}).get("base")
+        a = self.core.window("auto.base")
         if self.auto_win and a and w == a:
             self.auto_win.xpp_closed()
             self.auto_win = None
@@ -739,7 +746,7 @@ class MainWindow(QMainWindow):
         QApplication.instance().quit()
 
     def show_auto(self):
-        a = self.snapshot.get("auto") or {}
+        a = {p: self.core.window("auto." + p) for p in AUTO_PARTS}
         if not a.get("base"):
             self.send_keys(["f", "a"])
             return

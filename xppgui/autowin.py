@@ -104,8 +104,18 @@ class AutoWindow(QMainWindow):
         self.info.set_roots([ids["info"]])
         self.stab.set_roots([ids["stab"]])
 
+    def _live_ids(self):
+        """XPP's AUTO window ids, read now.  XPP creates the AUTO window
+        before its buttons, so ids taken when the window first appears can
+        still be 0."""
+        from .mainwindow import AUTO_PARTS
+        ids = {p: self.core.window("auto." + p) for p in AUTO_PARTS}
+        if ids != self.ids and ids.get("base"):
+            self.bind(ids)
+        return self.ids
+
     def press(self, name):
-        w = self.ids.get(name)
+        w = self._live_ids().get(name)
         if not w:
             return
         if name == "abort":
@@ -117,6 +127,7 @@ class AutoWindow(QMainWindow):
         self.canvas.setFocus()
 
     def refresh(self, text_of):
+        self._live_ids()
         self.canvas.refresh()
         self.info.refresh()
         self.stab.refresh()
