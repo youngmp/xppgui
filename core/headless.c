@@ -669,3 +669,7 @@ XPP_API int xpp_browser_action(const char *a)
 }
 
 XPP_API int xpp_get_value(const char *name, double *z) { return get_val((char *)name, z); }
+
+/* XPP's -msstyle option swaps Enter and Tab in its form windows */
+extern int MSStyle;
+XPP_API int xpp_ms_style(void) { return MSStyle; }

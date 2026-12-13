@@ -141,6 +141,11 @@ jobs:
       - run: mv signed/XPP-macOS-universal.zip .
       - uses: softprops/action-gh-release@v2
         with:
+          body: |
+            **Use at your own risk.** This interface is experimental and has not been
+            thoroughly tested. It may crash, behave differently from the original XPPAUT,
+            or give wrong results; check anything important against the original XPPAUT.
+            Provided "as is", without warranty of any kind (GPL-2.0).
           files: |
             XPP-macOS-universal.zip
             XPP-Windows-x64.zip

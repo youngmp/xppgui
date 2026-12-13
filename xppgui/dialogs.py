@@ -131,6 +131,61 @@ class _KeyPicker(QObject):
         return False
 
 
+class _DialogKeys(QObject):
+    """XPP's keys in its dialogs: in a form, Enter moves to the next field
+    (wrapping round) and Tab accepts the whole form (swapped by XPP's
+    -msstyle option); in one-field prompts and check lists both accept.
+    Esc cancels (QDialog's own handling)."""
+
+    def __init__(self, dialog, fields=(), ms_style=False):
+        super().__init__(dialog)
+        self.dialog = dialog
+        self.fields = list(fields)
+        self.ms_style = ms_style
+
+    def watch(self, w):
+        w.installEventFilter(self)
+        if isinstance(w, QComboBox) and w.lineEdit() is not None:
+            w.lineEdit().installEventFilter(self)
+
+    def eventFilter(self, obj, ev):
+        if ev.type() != ev.Type.KeyPress or ev.modifiers() & (Qt.ControlModifier | Qt.AltModifier):
+            return False
+        k = ev.key()
+        if k not in (Qt.Key_Tab, Qt.Key_Return, Qt.Key_Enter):
+            return False
+        if len(self.fields) < 2:
+            self.dialog.accept()          # one field or a check list: accept
+            return True
+        accept_key = (k in (Qt.Key_Return, Qt.Key_Enter)) if self.ms_style else (k == Qt.Key_Tab)
+        if accept_key:
+            self.dialog.accept()
+        else:
+            i = self._index(obj)
+            nxt = self.fields[(i + 1) % len(self.fields)]
+            nxt.setFocus(Qt.TabFocusReason)
+            edit = nxt.lineEdit() if isinstance(nxt, QComboBox) else nxt
+            if edit is not None:
+                edit.selectAll()
+        return True
+
+    def _index(self, obj):
+        # a field is a line edit or an editable drop-down; keys can arrive
+        # at the drop-down or at the line edit inside it
+        for i, f in enumerate(self.fields):
+            if obj is f or (isinstance(f, QComboBox) and obj is f.lineEdit()):
+                return i
+        return -1
+
+
+def _key_hint(form, ms_style):
+    h = QLabel(("Enter: OK   ·   Tab: next field" if ms_style else
+                "Enter: next field   ·   Tab: OK") + "   ·   Esc: cancel"
+               if form else "Enter or Tab: OK   ·   Esc: cancel")
+    h.setObjectName("subtle")
+    return h
+
+
 class Prompt(QDialog):
     """One value, as XPP's command-line prompts.  '%expr' is evaluated by
     XPP's calculator exactly as before."""
@@ -153,13 +208,16 @@ class Prompt(QDialog):
         bb.addButton(cancel or "Cancel", QDialogButtonBox.RejectRole)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
+        lay.addWidget(_key_hint(False, False))
         lay.addWidget(bb)
+        keys = _DialogKeys(self, [self.edit])
+        keys.watch(self.edit)
 
 
 class Form(QDialog):
     """XPP's multi-field boxes (Range integrate, AUTO numerics, ...)."""
 
-    def __init__(self, title, names, values, lists, parent=None):
+    def __init__(self, title, names, values, lists, parent=None, ms_style=False):
         super().__init__(parent)
         self.setWindowTitle(title or "XPP")
         self.setObjectName("form")
@@ -170,7 +228,8 @@ class Form(QDialog):
         inner = QWidget()
         grid = QFormLayout(inner)
         grid.setLabelAlignment(Qt.AlignRight)
-        self.edits = []
+        self.edits = []      # the line edits holding the values
+        self.inputs = []     # the widgets that take focus (edit or drop-down)
         for i, (nm, val) in enumerate(zip(names, values)):
             choices = None
             label = nm
@@ -186,9 +245,11 @@ class Form(QDialog):
                 w.setCurrentText(val)
                 w.completer().setCaseSensitivity(Qt.CaseInsensitive)
                 self.edits.append(w.lineEdit())
+                self.inputs.append(w)
             else:
                 w = QLineEdit(val)
                 self.edits.append(w)
+                self.inputs.append(w)
             grid.addRow(label.rstrip(":") + ":", w)
         if len(names) > 12:
             sc = QScrollArea()
@@ -201,7 +262,11 @@ class Form(QDialog):
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
+        outer.addWidget(_key_hint(len(self.edits) > 1, ms_style))
         outer.addWidget(bb)
+        self.keys = _DialogKeys(self, self.inputs, ms_style)
+        for e in self.inputs:
+            self.keys.watch(e)
         if self.edits:
             self.edits[0].setFocus()
             self.edits[0].selectAll()
@@ -230,7 +295,12 @@ class ChoiceDialog(QDialog):
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
+        lay.addWidget(_key_hint(False, False))
         lay.addWidget(bb)
+        # Space toggles a box; Enter or Tab accepts
+        self.keys = _DialogKeys(self, [])
+        for b in self.boxes + bb.buttons():
+            self.keys.watch(b)
 
 
 class _Bridge(QObject):
@@ -293,8 +363,10 @@ class QtUI(X.HeadlessUI):
                 if k not in lists:
                     lists[k] = self.core.name_list(k) if 0 <= k <= 3 else None
 
+        ms_style = bool(self.core.lib.xpp_ms_style())
+
         def ask():
-            d = Form(q.title, q.items, q.values, lists, self._parent())
+            d = Form(q.title, q.items, q.values, lists, self._parent(), ms_style)
             ok = d.exec() == QDialog.Accepted
             return ok, d.values()
         ok, vals = self._gui(ask)
@@ -322,7 +394,9 @@ class QtUI(X.HeadlessUI):
             mb = QMessageBox(self._parent())
             mb.setWindowTitle("XPP")
             mb.setText(q.msg)
-            mb.addButton(clean_label(q.s1) or "OK", QMessageBox.AcceptRole)
+            ok = mb.addButton(clean_label(q.s1) or "OK", QMessageBox.AcceptRole)
+            keys = _DialogKeys(mb, [])        # Enter or Tab closes it
+            keys.watch(ok)
             mb.exec()
         self._gui(ask)
         q.result = 0

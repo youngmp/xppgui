@@ -7,6 +7,12 @@ and Intel) and Windows (x64). No X server, XQuartz or Xming is needed.
 The numerics and every command are XPPAUT's own C code, unchanged. Menus,
 dialogs, panels and the plot are new.
 
+> **Use at your own risk.** This interface is experimental and has not been
+> thoroughly tested. It may crash, behave differently from the original
+> XPPAUT, or give wrong results. Check anything important against the
+> original XPPAUT. It is provided "as is", without warranty of any kind (see
+> `LICENSE`, GPL-2.0, sections 11 and 12).
+
 | Download | Contents |
 | --- | --- |
 | `XPP-macOS-universal.zip` | `XPP.app`, universal binary (arm64 + x86_64), macOS 11 or later |
@@ -68,6 +74,9 @@ the open dialog starts in that folder. From a terminal you can run
   keys go to XPP.
 - **Dialogs.** XPP's pop-up menus, prompts, forms (Range integrate, AUTO
   numerics, …), yes/no boxes and file selector become native dialogs.
+  Keys work as in XPP: in a form, Enter moves to the next field and Tab
+  accepts the form (XPP's `-msstyle` option swaps them); in a one-field
+  prompt or a check list, Enter or Tab accepts; Esc cancels.
   Form fields that XPP backs with a name list get a completing drop-down.
 - **Other XPP windows.** The array plot, animator, calculator, equation
   editor, text viewer, torus chooser and so on open as windows drawn by

@@ -797,7 +797,10 @@ class MainWindow(QMainWindow):
         QMessageBox.about(self, "About XPP",
                           "<b>XPP</b> — XPPAUT 8 by G. Bard Ermentrout, with AUTO by "
                           "E. Doedel.<br>This interface replaces the X11 windows with a "
-                          "native one; the numerics and every command are XPPAUT's own.<br>"
+                          "native one; the numerics and every command are XPPAUT's own.<br><br>"
+                          "<b>Use at your own risk.</b> This interface is experimental and has "
+                          "not been thoroughly tested. Check important results against the "
+                          "original XPPAUT. It is provided without warranty of any kind.<br><br>"
                           "GPL-2.0")
 
     def open_other(self):

@@ -151,6 +151,44 @@ def run(outdir=None):
         check("console has only XPP output", "selftest" not in out and "qt:" not in out
               and "integrate (I G)" not in out)
         shot(w, "console")
+        # dialog keys as in XPP: Enter = next field, Tab = OK (swapped by -msstyle)
+        def dialog_keys():
+            from PySide6.QtCore import Qt as _Qt
+            from PySide6.QtGui import QKeyEvent
+            from PySide6.QtWidgets import QDialog
+            from .dialogs import Form, Prompt
+
+            def press(widget, key):
+                QApplication.sendEvent(widget, QKeyEvent(QKeyEvent.Type.KeyPress, key, _Qt.NoModifier))
+
+            out = {}
+            for ms in (False, True):
+                # like XPP's 2D View: axis fields are drop-downs of names
+                d = Form("2D View", ["*0X-axis", "*0Y-axis", "Xmin"], ["T", "V", "0"],
+                         {0: ["T", "V", "W"]}, w, ms)
+                d.show()
+                e, f = d.edits, d.inputs
+                f[0].setFocus()
+                e[0].setText("V")
+                press(f[0], _Qt.Key_Tab if ms else _Qt.Key_Return)      # next field
+                moved = d.focusWidget() in (f[1], e[1])
+                e[1].setText("W")
+                press(f[1], _Qt.Key_Return if ms else _Qt.Key_Tab)      # OK
+                out[ms] = (moved, d.result() == QDialog.Accepted, d.values()[:2])
+                d.close()
+            p = Prompt("XPP", "Total", "20", w)
+            p.show()
+            press(p.edit, _Qt.Key_Tab)
+            out["prompt"] = p.result() == QDialog.Accepted
+            p.close()
+            return out
+
+        k = G(dialog_keys)
+        check("form keys: Enter next field, Tab OK",
+              k[False] == (True, True, ["V", "W"]), str(k[False]))
+        check("form keys with -msstyle: Tab next, Enter OK",
+              k[True] == (True, True, ["V", "W"]), str(k[True]))
+        check("prompt: Tab accepts", k["prompt"])
         # File > Open: a second XPP window must start and load the chosen model
         second = data_path("ode", "fhn.ode")
         marker = os.path.join(outdir, "second-window.txt")
