@@ -252,6 +252,7 @@ class Core:
         L.xpp_browser_colname.restype = C.c_char_p
         L.xpp_browser_column.argtypes = [C.c_int, C.c_int, C.c_int, C.POINTER(C.c_double)]
         L.xpp_name_list.argtypes = [C.c_int, C.c_int, C.POINTER(C.c_char_p)]
+        L.xpp_version.restype = C.c_char_p
         L.xpp_auto_set_dir.argtypes = [C.c_char_p]
         L.xpp_auto_outcome.argtypes = [C.POINTER(C.c_int)] * 2 + [C.POINTER(C.c_char_p)] * 2
         L.xpp_auto_parname.restype = C.c_char_p

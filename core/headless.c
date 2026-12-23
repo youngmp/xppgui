@@ -747,6 +747,11 @@ XPP_API int xpp_browser_action(const char *a)
   return 0;
 }
 
+/* XPPAUT's version, "8.5.2" */
+#define STR_(x) #x
+#define STR(x) STR_(x)
+XPP_API const char *xpp_version(void) { return STR(MYSTR1) "." STR(MYSTR2); }
+
 XPP_API int xpp_get_value(const char *name, double *z) { return get_val((char *)name, z); }
 
 /* XPP's -msstyle option swaps Enter and Tab in its form windows */

@@ -57,6 +57,13 @@ def panel_cancel(g, folder):
     assert g.core.call(lambda: g.core.box(1))[0] == ("a", "3")
 
 
+def about(g, folder):
+    from xppgui import __version__
+    QTimer.singleShot(0, g.w, g.w._about)
+    text = g.gui(g.dialog().text)
+    assert "XPPGUI " + __version__ in text and "XPPAUT 8.5.2" in text, text
+
+
 def slider_typing(g, folder):
     r = g.w.sliders.rows[0]
 

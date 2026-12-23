@@ -1,11 +1,15 @@
-# XPP — a native interface for XPPAUT
+# XPPGUI — a native interface for XPPAUT
 
-XPPAUT 8.5 [10.1137/1.9780898718195] with its X11 windows replaced by a native Qt
+XPPAUT 8.5.2 [10.1137/1.9780898718195] with its X11 windows replaced by a native Qt
 interface, packaged as a standalone app for macOS (universal: Apple Silicon
 and Intel) and Windows (x64). No X server, XQuartz or Xming is needed.
 
-The numerics and every command are XPPAUT's own C code, unchanged. Menus,
-dialogs, panels and the plot are new.
+The numerics and every command are XPPAUT's own C code, apart from the
+additions and fixes to AUTO described below. Menus, dialogs, panels and the
+plot are new.
+
+XPPGUI has its own version number. The XPPAUT version it contains is in the
+title of each release and in Help › About XPPGUI.
 
 > **Use at your own risk.** This interface is experimental and has not been
 > thoroughly tested. It may crash, behave differently from the original
@@ -23,7 +27,7 @@ dialogs, panels and the plot are new.
 
 Download them from this repository's **Releases** page. Each release is
 built and tested by GitHub Actions (`.github/workflows/build.yml`): pushing
-a tag such as `v8.0.1` builds the three apps, runs the self-test on Apple
+a tag such as `v1.0.0` (it must match `xppgui/__init__.py`) builds the three apps, runs the self-test on Apple
 Silicon and Intel Macs, Windows and Linux, and attaches the apps to a
 release. Every push to `main` runs the same builds and tests without making
 a release.

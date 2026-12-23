@@ -46,7 +46,12 @@ PY_VER = "3.12.7"
 PY_SHORT = "3.12"
 PBS = "https://github.com/astral-sh/python-build-standalone/releases/download/%s/" % PY_TAG
 PYSIDE = "6.7.3"           # last release with macOS 11+ universal2 wheels
-APP_VERSION = "8.0.1"
+
+sys.path[:0] = [ROOT, os.path.join(ROOT, "core")]
+from build_core import upstream_version  # noqa: E402
+from xppgui import __version__ as APP_VERSION  # noqa: E402
+
+TITLE = "XPPGUI %s (XPPAUT %s)" % (APP_VERSION, ".".join(upstream_version()))
 
 PBS_TRIPLES = {"linux": ["x86_64-unknown-linux-gnu"],
                "windows": ["x86_64-pc-windows-msvc"],
@@ -521,6 +526,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--target", required=True, choices=["macos", "windows", "linux"])
     ap.add_argument("--no-archive", action="store_true")
+    ap.add_argument("--title", action="version", version=TITLE, help="print the release title")
     a = ap.parse_args()
     t = a.target
     stage = os.path.join(BUILD, "bundle-" + t)
@@ -577,8 +583,8 @@ def main():
         make_icns(os.path.join(contents, "Resources", "XPP.icns"))
     if t == "windows":
         with open(os.path.join(stage, top, "README.txt"), "w") as f:
-            f.write("XPP %s\r\n\r\nRun XPP.exe. Keep the runtime folder next to it.\r\n"
-                    "Example models are in runtime\\Lib\\site-packages\\xppgui\\data\\ode.\r\n" % APP_VERSION)
+            f.write("%s\r\n\r\nRun XPP.exe. Keep the runtime folder next to it.\r\n"
+                    "Example models are in runtime\\Lib\\site-packages\\xppgui\\data\\ode.\r\n" % TITLE)
 
     if a.no_archive:
         log("staged in", stage)

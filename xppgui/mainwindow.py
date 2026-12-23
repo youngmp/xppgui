@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (QApplication, QDialog, QDockWidget, QFileDialog,
                                QSizePolicy, QTabWidget, QToolBar,
                                QToolButton, QVBoxLayout, QWidget)
 
+from . import __version__
 from . import core as X
 from . import theme
 from .autowin import AutoWindow
@@ -510,7 +511,7 @@ class MainWindow(QMainWindow):
             act.triggered.connect(lambda _=False, p=page: self._help(p))
             mh.addAction(act)
         mh.addSeparator()
-        act = QAction("About XPP", self)
+        act = QAction("About XPPGUI", self)
         act.triggered.connect(self._about)
         mh.addAction(act)
 
@@ -869,9 +870,10 @@ class MainWindow(QMainWindow):
             QDesktopServices.openUrl(QUrl.fromLocalFile(p))
 
     def _about(self):
-        QMessageBox.about(self, "About XPP",
-                          "<b>XPP</b> — XPPAUT 8 by G. Bard Ermentrout, with AUTO by "
-                          "E. Doedel.<br>This interface replaces the X11 windows with a "
+        QMessageBox.about(self, "About XPPGUI",
+                          "<b>XPPGUI " + __version__ + "</b><br>"
+                          "XPPAUT " + X._dec(self.core.lib.xpp_version()) +
+                          " by G. Bard Ermentrout, with AUTO by E. Doedel.<br><br>This interface replaces the X11 windows with a "
                           "native one; the numerics and every command are XPPAUT's own.<br><br>"
                           "<b>Use at your own risk.</b> This interface is experimental and has "
                           "not been thoroughly tested. Check important results against the "
