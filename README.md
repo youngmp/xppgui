@@ -225,16 +225,9 @@ python -m pytest tests             # commands, AUTO, the window, example models
   digits, as the original XPPAUT 8.5.2 in batch mode for 154 of them. XPP itself rejects
   8, and 4 are not comparable: batch mode does a range run or leaves out the
   time column.
-- XPPAUT 8.5 has so far been compiled for Windows and macOS but not run there.
-  The next two points are about the version with XPPAUT 8.0.
-- The Windows app was run under Wine 9.21 on a virtual display: started
-  the way a double-click starts it (no console), the file dialog, a path
-  with spaces, and the full self-test (16/16). It has not yet been run on
-  real Windows.
-- The macOS app was cross-built and checked statically: every Mach-O file
-  is universal with a signed arm64 slice. It has not been run on macOS. The
-  CI workflow runs the self-test on Apple Silicon and Intel Macs and on
-  Windows.
+- The self-test also passes 20/20 on GitHub's Windows, Apple Silicon and Intel
+  Mac machines, without a visible window. The tests of the additions under
+  "Help with AUTO" run on Linux only.
 - If anything goes wrong, XPP writes `xpp-crash.log` and shows a dialog.
   The log is in `%LOCALAPPDATA%\XPP` on Windows, `~/Library/Logs/XPP` on
   macOS and `~/.local/state/xpp` on Linux. If XPP stops while loading a
