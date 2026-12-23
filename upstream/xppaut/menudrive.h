@@ -17,8 +17,9 @@
 #define M_II 11
 #define M_ID 12
 #define M_IB 13
+#define M_IP 14
 
-#define MAX_M_I 13 
+#define MAX_M_I 14 
 
 
 #define M_C  20
@@ -40,6 +41,7 @@
 #define M_SM 51
 #define M_SR 52
 #define M_SC 53
+#define M_SA 54   /* all equilibria of a 2D flow */
 
 #define M_DD 60
 #define M_DF 61
@@ -137,6 +139,7 @@
 #define M_V3 181
 #define M_VA 182
 #define M_VT 183
+#define M_VC 184
 
 #define M_BR 190
 #define M_BN 191
@@ -179,6 +182,10 @@
 #define M_UAH 304
 #define M_UAP 305
 #define M_UAR 306
+#define M_UAI 307
+#define M_UAF 308
+#define M_UAB 309
+#define M_UA2 313
 
 #define M_UCN 310
 #define M_UCV 311

@@ -13,7 +13,8 @@
 #endif
 
 /* display-list primitive types */
-enum { XOP_LINE = 1, XOP_POINT, XOP_RECT, XOP_FILLRECT, XOP_ARC, XOP_FILLARC, XOP_TEXT };
+enum { XOP_LINE = 1, XOP_POINT, XOP_RECT, XOP_FILLRECT, XOP_ARC, XOP_FILLARC, XOP_TEXT,
+       XOP_FILLPOLY };
 
 typedef struct {
   int type;
@@ -21,7 +22,9 @@ typedef struct {
   unsigned int fg;     /* 0xRRGGBB */
   short lw, dash;
   int font;            /* font id, see xpp_font_info */
-  int text, tlen;      /* offset/length in the drawable's text pool */
+  int text, tlen;      /* offset/length in the drawable's text pool; for
+                          XOP_FILLPOLY the pool holds tlen/8 corners there,
+                          as pairs of 32-bit ints relative to (x, y) */
 } xpp_op;
 
 typedef struct {

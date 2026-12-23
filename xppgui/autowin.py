@@ -8,12 +8,18 @@ handlers run exactly as before), while the canvas, stability circle and
 info line show what XPP draws into them.  Clicks and keys on the diagram
 go to XPP, which is how Grab, point picking and the arrow-key traversal
 work.
+
+On the right is a list of the special points; clicking one grabs it.  Under
+the diagram a notice explains why a run ended early, with what can be done
+about it.  These are not part of XPP (see core/auto_help.c).
 """
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMainWindow,
-                               QPushButton, QSizePolicy, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QFrame,
+                               QHBoxLayout, QHeaderView, QInputDialog, QLabel,
+                               QMainWindow, QPushButton, QSizePolicy, QTableWidget,
+                               QTableWidgetItem, QVBoxLayout, QWidget)
 
+from . import core as X
 from .render import XCanvas
 
 
@@ -31,8 +37,75 @@ AUTO_BUTTONS = [
 ]
 
 
+VERDICTS = {0: "fails again", 1: "gets past the point", 2: "creeps forward only",
+            3: "only goes back along the branch"}
+
+
+def _table(headers):
+    t = QTableWidget(0, len(headers))
+    t.setHorizontalHeaderLabels(headers)
+    t.verticalHeader().setVisible(False)
+    t.setEditTriggers(QAbstractItemView.NoEditTriggers)
+    t.setSelectionBehavior(QAbstractItemView.SelectRows)
+    t.setSelectionMode(QAbstractItemView.SingleSelection)
+    return t
+
+
+def _fill(table, rows):
+    table.setRowCount(len(rows))
+    for i, row in enumerate(rows):
+        for j, text in enumerate(row):
+            table.setItem(i, j, QTableWidgetItem(text))
+    table.resizeColumnsToContents()
+
+
+class RemedyDialog(QDialog):
+    """What xpp_auto_diagnose() found.  `choice` is the remedy to use."""
+
+    def __init__(self, results, pname, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("What helps against this MX")
+        self.choice = None
+        self.results = results
+        good = [r for r in results if r[2] == 1]
+        lay = QVBoxLayout(self)
+        if good:
+            text = ("Each setting was tried from the MX point for a short run, which was then removed "
+                    "from the diagram. Choose one to go on with.")
+        else:
+            text = ("None of these settings gets past the point. If the branch should not end here, "
+                    "compute it again from its start with a larger Ntst: a mesh that is too coarse "
+                    "also spoils the points before this one.")
+        label = QLabel(text)
+        label.setWordWrap(True)
+        lay.addWidget(label)
+        self.table = _table(["Setting", "Result", "Steps", pname + " reached"])
+        _fill(self.table, [(r[4], VERDICTS[r[2]], str(r[1]), "%.7g" % r[3]) for r in results])
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        lay.addWidget(self.table)
+        bb = QDialogButtonBox(QDialogButtonBox.Close)
+        self.use = bb.addButton("Use and go on", QDialogButtonBox.AcceptRole)
+        bb.accepted.connect(self._use)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+        self.table.itemSelectionChanged.connect(self._selected)
+        if good:
+            self.table.selectRow(results.index(good[0]))
+        self._selected()
+        self.resize(640, 420)
+
+    def _selected(self):
+        r = self.table.currentRow()
+        self.use.setEnabled(0 <= r < len(self.results) and self.results[r][2] == 1)
+
+    def _use(self):
+        self.choice = self.results[self.table.currentRow()][0]
+        self.accept()
+
+
 class AutoWindow(QMainWindow):
     closed = Signal()
+    diagnosed = Signal(object)
 
     def __init__(self, main):
         super().__init__(main)
@@ -65,6 +138,16 @@ class AutoWindow(QMainWindow):
             sv.addWidget(b)
             self.buttons[name] = b
         sv.addSpacing(8)
+        self.b_undo = QPushButton("Undo run")
+        self.b_undo.setToolTip("Remove the points of the last run from the diagram")
+        self.b_undo.clicked.connect(lambda: self._do(self.core.lib.xpp_auto_undo))
+        self.b_reverse = QPushButton("Other way")
+        self.b_reverse.setToolTip("Do the last run again from its first point, in the other direction")
+        self.b_reverse.clicked.connect(lambda: self._do(self.core.lib.xpp_auto_reverse))
+        for b in (self.b_undo, self.b_reverse):
+            b.setEnabled(False)
+            sv.addWidget(b)
+        sv.addSpacing(8)
         self.stab = XCanvas(self.core, roots=[], toplevel=True)
         self.stab.fit = True          # center XPP's circle whatever its size
         self.stab.setFixedSize(112, 112)
@@ -84,18 +167,123 @@ class AutoWindow(QMainWindow):
         self.info.setFixedHeight(64)
         self.info.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         right.addWidget(self.info)
+        right.addWidget(self._build_notice())
         self.hint = QLabel("")
         self.hint.setObjectName("subtle")
         right.addWidget(self.hint)
         h.addLayout(right, 1)
+
+        points = QVBoxLayout()
+        title = QLabel("SPECIAL POINTS")
+        title.setObjectName("sideTitle")
+        points.addWidget(title)
+        self.points = _table(["Type", "Lab", "Par"])
+        self.points.setFixedWidth(230)
+        self.points.setFocusPolicy(Qt.NoFocus)      # keys belong to the diagram
+        self.points.setToolTip("Click a point to grab it; then press Run")
+        self.points.cellClicked.connect(self._pick)
+        points.addWidget(self.points, 1)
+        h.addLayout(points)
+        self._labels = None
+        self._serial = None
+        self._state = {}
+        self.diagnosed.connect(self._show_remedies)
         self.setCentralWidget(central)
-        self.resize(1080, 680)
+        self.resize(1300, 720)
         self._resize_timer = QTimer(self)
         self._resize_timer.setSingleShot(True)
         self._resize_timer.setInterval(150)
         self._resize_timer.timeout.connect(self._send_resize)
         self._want = None
         self.canvas.setFocus()
+
+    # ---- special points, undo, notice ------------------------------------
+    def _build_notice(self):
+        self.notice = QFrame()
+        self.notice.setObjectName("autoNotice")
+        lay = QVBoxLayout(self.notice)
+        self.notice_text = QLabel("")
+        self.notice_text.setWordWrap(True)
+        self.notice_text.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        lay.addWidget(self.notice_text)
+        row = QHBoxLayout()
+        self.b_helps = QPushButton("What helps?")
+        self.b_helps.setToolTip("Try several numerics settings from this point and show which get past it")
+        self.b_helps.clicked.connect(self._diagnose)
+        self.b_homoclinic = QPushButton("Follow the homoclinic orbit in two parameters…")
+        self.b_homoclinic.clicked.connect(self._homoclinic)
+        dismiss = QPushButton("Dismiss")
+        dismiss.clicked.connect(self.notice.hide)
+        for b in (self.b_helps, self.b_homoclinic, dismiss):
+            row.addWidget(b)
+        row.addStretch(1)
+        lay.addLayout(row)
+        self.notice.hide()
+        return self.notice
+
+    def update_from(self, state):
+        """state: Core.auto_state(), whenever XPP becomes idle."""
+        self._state = state
+        self.b_undo.setEnabled(state["can_undo"])
+        self.b_reverse.setEnabled(state["can_reverse"])
+        main = state["pars"][state["main"]] if state["main"] < len(state["pars"]) else "Par"
+        key = (main, state["labels"])
+        if key != self._labels:
+            self._labels = key
+            self.points.setHorizontalHeaderLabels(["Type", "Lab", main])
+            _fill(self.points, [(l[2], str(l[3]), "%.6g" % l[5]) for l in state["labels"]])
+            for i, l in enumerate(state["labels"]):
+                tip = "branch %d, point %d, %s" % (l[0], l[1], "stable" if l[4] else "unstable")
+                if l[7]:
+                    tip += ", period %.6g" % l[7]
+                for j in range(3):
+                    self.points.item(i, j).setToolTip(tip)
+        if state["serial"] != self._serial:
+            self._serial = state["serial"]
+            self._show_notice(state)
+
+    def _show_notice(self, state):
+        text = state["text"]
+        hom = state["infinite"] and state["end"].startswith("HOM")
+        if state["infinite"] and state["end"].startswith("SNIC"):
+            text += "\nIt is a SNIC (saddle-node on an invariant circle). In two parameters, follow the " \
+                    "fold (LP) of the equilibria at the same place."
+        elif hom:
+            text += "\nIt is probably a homoclinic orbit: the last orbits pass close to a saddle."
+        self.notice_text.setText(text)
+        self.b_helps.setVisible(state["kind"] == X.AUTO_MX and not state["infinite"])
+        self.b_homoclinic.setVisible(hom and len(state["pars"]) > 1)
+        self.notice.setVisible(bool(text))
+
+    def _do(self, fn):
+        self.core.run(fn)
+        self.canvas.setFocus()
+
+    def _pick(self, row, _col):
+        labels = self._state.get("labels", [])
+        if row < len(labels):
+            self._do(lambda: self.core.lib.xpp_auto_grab(labels[row][3]))
+
+    def _diagnose(self):
+        self.b_helps.setEnabled(False)
+        self.main.flash("Trying settings… (Esc stops)")
+        self.core.run(lambda: self.diagnosed.emit(self.core.auto_diagnose()))
+        self.canvas.setFocus()
+
+    def _show_remedies(self, results):
+        self.b_helps.setEnabled(True)
+        if not results:
+            return
+        d = RemedyDialog(results, self._labels[0], self)
+        if d.exec() == QDialog.Accepted and d.choice is not None:
+            self._do(lambda: self.core.lib.xpp_auto_remedy(d.choice))
+
+    def _homoclinic(self):
+        pars, main = self._state["pars"], self._state["main"]
+        others = [p for i, p in enumerate(pars) if i != main]
+        name, ok = QInputDialog.getItem(self, "Homoclinic orbit", "Second parameter:", others, 0, False)
+        if ok:
+            self._do(lambda: self.core.lib.xpp_auto_homoclinic(pars.index(name)))
 
     def bind(self, ids):
         """ids: {'base':…, 'canvas':…, 'info':…, 'stab':…, 'hint':…, button: …}"""

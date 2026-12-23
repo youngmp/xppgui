@@ -3,6 +3,43 @@ import os
 import sys
 
 
+# XPP's command-line options that are followed by a value (upstream comline.c),
+# and those whose value is a file name
+VALUE_OPTIONS = {"-" + o for o in (
+    "setfile smallfont bigfont parfile outfile icfile forecolor backcolor backimage grads "
+    "width height mwcolor dwcolor bell internset uset rset include quiet logfile anifile "
+    "plotfmt dfdraw ncdraw readset with equil script D").split()}
+FILE_OPTIONS = {"-" + o for o in (
+    "setfile parfile outfile icfile backimage include logfile anifile readset script").split()}
+
+
+def split_args(argv):
+    """Split a command line into (models, options for XPP).  File names in
+    the options are made absolute, because XPP runs in the model's folder."""
+    models, options = [], []
+    args = iter(argv)
+    for a in args:
+        if not a.startswith("-"):
+            models.append(a)
+            continue
+        options.append(a)
+        if a in VALUE_OPTIONS:
+            value = next(args, None)
+            if value is not None:
+                options.append(os.path.abspath(value) if a in FILE_OPTIONS else value)
+    return models, options
+
+
+def run_batch(argv):
+    """XPP's own batch mode (-silent), without a window."""
+    from .core import Core
+    core = Core()
+    core.start(argv)
+    core.thread.join()
+    sys.stdout.flush()
+    return core.exit_code
+
+
 def _norm(path):
     try:
         return os.path.normcase(os.path.realpath(os.path.abspath(path)))
@@ -11,14 +48,14 @@ def _norm(path):
 
 
 def log_dir():
-    """Where XPP writes its crash log (xpp-crash.log)."""
+    """Where XPPGUI writes its crash log (xppgui-crash.log)."""
     if sys.platform == "win32":
         base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-        d = os.path.join(base, "XPP")
+        d = os.path.join(base, "XPPGUI")
     elif sys.platform == "darwin":
-        d = os.path.expanduser("~/Library/Logs/XPP")
+        d = os.path.expanduser("~/Library/Logs/XPPGUI")
     else:
-        d = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "xpp")
+        d = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "xppgui")
     try:
         os.makedirs(d, exist_ok=True)
     except OSError:
@@ -33,7 +70,7 @@ def _install_crash_log():
     a double-clicked app has no terminal to print to."""
     import faulthandler
     import traceback
-    path = os.path.join(log_dir(), "xpp-crash.log")
+    path = os.path.join(log_dir(), "xppgui-crash.log")
     try:
         f = open(path, "w", buffering=1, encoding="utf-8")
     except OSError:
@@ -52,8 +89,8 @@ def _install_crash_log():
         try:
             from PySide6.QtWidgets import QApplication, QMessageBox
             if QApplication.instance() is not None:
-                QMessageBox.critical(None, "XPP error",
-                                     "XPP hit an unexpected error.\n\n%s\n\nDetails were saved to:\n%s"
+                QMessageBox.critical(None, "XPPGUI error",
+                                     "XPPGUI hit an unexpected error.\n\n%s\n\nDetails were saved to:\n%s"
                                      % (text.strip().splitlines()[-1], path))
         except Exception:
             pass
@@ -79,7 +116,9 @@ def _main(argv=None):
     if argv[:1] == ["--selftest"]:
         from .selftest import run
         return run(argv[1] if len(argv) > 1 else None)
-    from PySide6.QtCore import Qt, QEvent, QTimer, QEventLoop
+    if "-silent" in argv or "-version" in argv:
+        return run_batch(argv)
+    from PySide6.QtCore import QEvent, QTimer, QEventLoop
     from PySide6.QtWidgets import QApplication, QFileDialog
     from . import theme
     from .mainwindow import MainWindow
@@ -130,23 +169,23 @@ def _main(argv=None):
             except Exception:
                 pass
     qInstallMessageHandler(qt_messages)
-    app.setApplicationName("XPP")
-    app.setOrganizationName("XPPAUT")
+    app.setApplicationName("XPPGUI")
+    app.setOrganizationName("XPPGUI")
     app.setStyle("Fusion")
     app.setWindowIcon(theme.app_icon())
     app.setStyleSheet(theme.stylesheet())
 
-    ode = next((a for a in argv if not a.startswith("-")), None)
-    extra = [a for a in argv if a is not ode]
+    models, extra = split_args(argv)
+    ode = models[0] if models else None
     # a window opened from File > Open gets its model this way (see
     # MainWindow.open_path), not on the command line
-    handed = os.environ.pop("XPP_OPEN_FILE", None)
+    handed = os.environ.pop("XPPGUI_OPEN_FILE", None)
     if handed:
         # opened from another window's File > Open: this is the model, and
         # nothing else on the command line is meant for XPP
         ode, extra = handed, []
     if isinstance(app, App):
-        for f in [ode] + [a for a in argv if not a.startswith("-")]:
+        for f in [ode] + models:
             if f:
                 app.started_with.add(_norm(f))
     if ode is None and isinstance(app, App):
@@ -170,6 +209,7 @@ def _main(argv=None):
             w.open_path(p)
     w.show()
     code = app.exec()
+    w.cleanup()
     os._exit(code)   # XPP's thread holds C state; leave without unwinding it
 
 

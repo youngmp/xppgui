@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFrame,
                                QLineEdit, QPlainTextEdit, QPushButton, QSlider,
                                QTableView, QTableWidget, QTableWidgetItem,
                                QToolButton, QVBoxLayout, QWidget, QSizePolicy,
-                               QTabWidget, QDoubleSpinBox, QListWidget, QListWidgetItem)
+                               QTabWidget)
 
 from .render import mono_family
 
@@ -77,7 +77,7 @@ class BoxPanel(QWidget):
         self.b_def = _button("Default", "Restore the values in the ode file")
         self.b_ok.clicked.connect(lambda: self._apply(False))
         self.b_go.clicked.connect(lambda: self._apply(True))
-        self.b_cancel.clicked.connect(self.main.request_refresh)
+        self.b_cancel.clicked.connect(self._cancel)
         self.b_def.clicked.connect(self._default)
         row = [self.b_go, self.b_ok, self.b_cancel]
         if kind in (IC, PAR):
@@ -155,6 +155,10 @@ class BoxPanel(QWidget):
                 self.core.lib.xpp_box_set(kind, i, s.encode("latin-1", "replace"))
             self.core.lib.xpp_box_apply(kind, 1 if go else 0)
         self.core.run(work)
+
+    def _cancel(self):
+        self._dirty.clear()
+        self.main.request_refresh()
 
     def _default(self):
         self._dirty.clear()
@@ -234,9 +238,13 @@ class SliderRow(QFrame):
             return
         self.slider.setEnabled(s["use"])
         if s["use"]:
-            self.name.setCurrentText(s["name"])
-            self.lo.setText("%g" % s["lo"])
-            self.hi.setText("%g" % s["hi"])
+            # keep what the user has typed but not Set yet
+            if not self.name.lineEdit().isModified():
+                self.name.setCurrentText(s["name"])
+            if not self.lo.isModified():
+                self.lo.setText("%g" % s["lo"])
+            if not self.hi.isModified():
+                self.hi.setText("%g" % s["hi"])
             self.value.setText("%.6g" % s["val"])
             span = s["hi"] - s["lo"]
             pos = int(round(1000 * (s["val"] - s["lo"]) / span)) if span else 0
@@ -258,6 +266,8 @@ class SliderRow(QFrame):
         except ValueError:
             self.main.flash("Low and high must be numbers")
             return
+        for e in (self.name.lineEdit(), self.lo, self.hi):
+            e.setModified(False)
         cur = self._state["val"] if self._state and self._state["use"] and \
             self._state["name"].lower() == name.lower() else None
         i = self.index
@@ -590,7 +600,7 @@ class ConsolePanel(QWidget):
 
     def _save(self):
         from PySide6.QtWidgets import QFileDialog
-        path, _ = QFileDialog.getSaveFileName(self, "Save console output", "xpp-output.txt",
+        path, _ = QFileDialog.getSaveFileName(self, "Save console output", "xppgui-output.txt",
                                               "Text files (*.txt);;All files (*)")
         if path:
             with open(path, "w", encoding="utf-8") as f:

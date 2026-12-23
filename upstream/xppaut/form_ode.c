@@ -1,3 +1,4 @@
+#include "macros.h"
 #include "form_ode.h"
 #include "aniparse.h"
 
@@ -21,7 +22,7 @@
 #include "newpars.h"
 
 
-#include <stdlib.h>
+#include "stdfix.h"
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -400,6 +401,7 @@ int get_eqn(fptr)
   NWiener=0;
   /*check_for_xpprc();  This is now done just once and in do_vis_env()
   */
+  macro_reset_file_defs();
   strcpy(options,"default.opt");
   add_var("t",0.0);
   /* plintf(" NEQ: "); */
@@ -421,6 +423,11 @@ int get_eqn(fptr)
     
     OldStyle=0;
     ConvertStyle=0;
+    /* the first line is read here, not by read_a_line(), so expand it too */
+    if(macro_process_line(bob,MAXEXPLEN-2)<0){
+      plintf("Error expanding macros in line: %s\n",bob);
+      exit(1);
+    }
     flag=do_new_parser(fptr,bob,0);
     if(flag<0) exit(0);
   }
@@ -1117,6 +1124,7 @@ void find_ker(string,alt)   /* this extracts the integral operators from the str
 	inum++;
 	i++;
       }
+      num[inum]=0; /* terminate it: atof() ran on into the stack */
       mu=atof(num);
       fflag=1;
       *alt=1;
@@ -1470,6 +1478,9 @@ int nnn;
       subsk(new,big,jj,is_array); 
      
  
+   /* a line with no statements leaves v unset; the Markov clean-up below
+      tests v.type after the loop */
+   memset(&v,0,sizeof(v));
    done=parse_a_string(big,&v);
 
    if(done==-1){
@@ -1760,7 +1771,7 @@ void compile_em() /* Now we try to keep track of markov, fixed, etc as
  char vnames[MAXODE1][MAXVNAM],fnames[MAXODE1][MAXVNAM],anames[MAXODE1][MAXVNAM];
  char mnames[MAXODE1][MAXVNAM];
  double z,xlo,xhi;
- char tmp[50],big[MAXEXPLEN],formula[MAXEXPLEN],*my_string,*junk,*ptr,name[10];
+ char tmp[MAXEXPLEN],big[MAXEXPLEN],formula[MAXEXPLEN],*my_string,*junk,*ptr,name[MAXEXPLEN]; /* names of 10 characters are allowed: room for the terminating zero */
  int nmark=0,nfix=0,naux=0,nvar=0,nn,alt,in,i,ntab=0,nufun=0;
  int in1,in2,iflag;
  int fon;
@@ -2232,6 +2243,21 @@ void strpiece(dest,src,i0,ie)
   dest[ie-i0+1]=0;
 }
 
+/* A comment may follow a statement on the same line:   par a=1   # the rate
+   A # that is not the first character of the line and is not inside (), {} or [] starts the comment.
+   (A # inside braces is part of an integral kernel, int{kernel#variable}, and a line that begins with # is
+   a comment or an include.)  Returns 1 if a comment was removed. */
+static int strip_trailing_comment(char *s)
+{
+  int i,depth=0;
+  for(i=0;s[i];i++){
+    if(s[i]=='('||s[i]=='{'||s[i]=='[')depth++;
+    else if(s[i]==')'||s[i]=='}'||s[i]==']'){if(depth>0)depth--;}
+    else if(s[i]=='#'&&depth==0&&i>0){s[i]=0;return 1;}
+  }
+  return 0;
+}
+
 int parse_a_string(s1,v)
      char *s1;
      VAR_INFO *v;
@@ -2253,6 +2279,7 @@ int parse_a_string(s1,v)
     return 0;
   }
     remove_blanks(s1); 
+  if(strip_trailing_comment(s1))n1=(int)strlen(s1)-1;
 
   strcpy(s1old,s1);
   strupr(s1);
@@ -2637,25 +2664,32 @@ void read_a_line(fp,s)
 
   while(ok){
     ok=0;
-    fgets(temp,MAXEXPLEN,fp);
+    /* end of file (a model without "done"): an empty line, not the buffer
+       as it was left by the previous call */
+    if(fgets(temp,MAXEXPLEN,fp)==NULL)temp[0]=0;
 
      nn=strlen(temp)+1;
      if((save_eqn[NLINES]=(char *)malloc(nn))==NULL)exit(0);
      strncpy(save_eqn[NLINES++],temp,nn);
-     /* plintf("inc NLINES in readaline %s \n",temp); */
+     /* printf("inc NLINES in readaline %s \n",temp); */
      /* plintf(" NLINES = %d \n",NLINES); */
     n=strlen(temp);
     for(i=n-1;i>=0;i--){
-
+      /*      printf("i=%d c=%d\n",i,(int)temp[i]); */
       if(temp[i]=='\\'){
 	ok=1;
 	ihat=i;
+	/* printf("backslash!\n");*/
 
       }
     }
     if(ok==1)
       temp[ihat]=0;
     strcat(s,temp);
+  }
+  if(macro_process_line(s,MAXEXPLEN-2)<0){
+    plintf("Error expanding macros in line: %s\n",s);
+    exit(1);
   }
   n=strlen(s);
   /*  if((s[n-1]=='\n')||(s[n-1]=='\r'))
@@ -2670,7 +2704,7 @@ void read_a_line(fp,s)
     }
   */
       
-  if(s[n-1]=='\n'||s[n-1]=='\r')s[n-1]=' ';
+  if(n>0&&(s[n-1]=='\n'||s[n-1]=='\r'))s[n-1]=' ';
   s[n]=' ';
   s[n+1]=0;
   

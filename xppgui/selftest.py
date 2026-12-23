@@ -1,5 +1,5 @@
 """
-End-to-end check of a build:  XPP --selftest [OUTDIR]
+End-to-end check of a build:  XPPGUI --selftest [OUTDIR]
 
 Opens the bundled Morris-Lecar model, then drives the real GUI the way a
 user would: integrate (I G), nullclines (N N), equilibria (S G), a
@@ -14,14 +14,14 @@ import time
 
 
 def run(outdir=None):
-    os.environ.setdefault("QT_QPA_PLATFORM", os.environ.get("XPP_SELFTEST_QPA", "offscreen"))
+    os.environ.setdefault("QT_QPA_PLATFORM", os.environ.get("XPPGUI_SELFTEST_QPA", "offscreen"))
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
     from . import theme
-    from .core import data_path, XOP_LINE
+    from .core import data_path
     from .mainwindow import MainWindow
 
-    outdir = os.path.abspath(outdir or os.path.join(os.getcwd(), "xpp-selftest"))
+    outdir = os.path.abspath(outdir or os.path.join(os.getcwd(), "xppgui-selftest"))
     os.makedirs(outdir, exist_ok=True)
     app = QApplication.instance() or QApplication([sys.argv[0]])
     from PySide6.QtCore import qInstallMessageHandler
@@ -40,7 +40,6 @@ def run(outdir=None):
     # scripted answers to XPP's questions
     ui = w.ui
     asked = []
-    o_popup, o_string, o_sbox = ui.popup, ui.string, ui.sbox
 
     def popup(q):
         asked.append(("popup", q.title.strip()))
@@ -176,7 +175,7 @@ def run(outdir=None):
                 press(f[1], _Qt.Key_Return if ms else _Qt.Key_Tab)      # OK
                 out[ms] = (moved, d.result() == QDialog.Accepted, d.values()[:2])
                 d.close()
-            p = Prompt("XPP", "Total", "20", w)
+            p = Prompt("XPPGUI", "Total", "20", w)
             p.show()
             press(p.edit, _Qt.Key_Tab)
             out["prompt"] = p.result() == QDialog.Accepted
@@ -189,16 +188,16 @@ def run(outdir=None):
         check("form keys with -msstyle: Tab next, Enter OK",
               k[True] == (True, True, ["V", "W"]), str(k[True]))
         check("prompt: Tab accepts", k["prompt"])
-        # File > Open: a second XPP window must start and load the chosen model
+        # File > Open: a second XPPGUI window must start and load the chosen model
         second = data_path("ode", "fhn.ode")
         marker = os.path.join(outdir, "second-window.txt")
         if os.path.exists(marker):
             os.remove(marker)
-        os.environ["XPP_REPORT_LOADED"] = marker
+        os.environ["XPPGUI_REPORT_LOADED"] = marker
         try:
             G(lambda: w.open_path(second))
         finally:
-            del os.environ["XPP_REPORT_LOADED"]
+            del os.environ["XPPGUI_REPORT_LOADED"]
         loaded = None
         for _ in range(900):          # up to 90 s for a second process to start
             if os.path.exists(marker):
@@ -216,6 +215,7 @@ def run(outdir=None):
             for name, ok in results:
                 f.write("%-34s %s\n" % (name, "ok" if ok else "FAIL"))
             f.write(summary + "\n")
+        w.cleanup()
         os._exit(fails)
 
     import threading

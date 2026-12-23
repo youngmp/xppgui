@@ -7,7 +7,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def test_every_command_returns():
-    """All 175 XPP menu commands run headless and come back to the main loop."""
+    """All XPP menu commands run headless and come back to the main loop."""
     r = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "sweep.py")],
                        capture_output=True, text=True, timeout=1800)
     assert r.returncode == 0, r.stdout[-3000:]

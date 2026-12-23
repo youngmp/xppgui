@@ -1,6 +1,6 @@
 /*
- * launcher.c -- the XPP application executable (XPP.app/Contents/MacOS/XPP
- * on macOS, XPP.exe on Windows).
+ * launcher.c -- the XPPGUI application executable (XPPGUI.app/Contents/MacOS/XPPGUI
+ * on macOS, XPPGUI.exe on Windows).
  *
  * It loads the Python runtime bundled next to it, points it at that
  * runtime, and runs the xppgui package ("python -I -m xppgui ..."), passing
@@ -9,10 +9,10 @@
  * any target (build_bundle.py uses zig).
  *
  * Layout:
- *   macOS    XPP.app/Contents/MacOS/XPP
- *            XPP.app/Contents/Resources/python/lib/libpython3.12.dylib
- *   Windows  XPP/XPP.exe
- *            XPP/runtime/python312.dll
+ *   macOS    XPPGUI.app/Contents/MacOS/XPPGUI
+ *            XPPGUI.app/Contents/Resources/python/lib/libpython3.12.dylib
+ *   Windows  XPPGUI/XPPGUI.exe
+ *            XPPGUI/runtime/python312.dll
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,7 +32,7 @@ typedef int (*main_fn)(int, wchar_t **);
 
 static void fail(const wchar_t *msg)
 {
-  MessageBoxW(NULL, msg, L"XPP", MB_ICONERROR | MB_OK);
+  MessageBoxW(NULL, msg, L"XPPGUI", MB_ICONERROR | MB_OK);
   ExitProcess(1);
 }
 
@@ -51,8 +51,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show)
   /* to open more windows.  _wputenv_s updates the C runtime's copy of the
      environment, which is what Python's os.environ is read from;
      SetEnvironmentVariableW alone is not seen there. */
-  SetEnvironmentVariableW(L"XPP_LAUNCHER", exe);
-  _wputenv_s(L"XPP_LAUNCHER", exe);
+  SetEnvironmentVariableW(L"XPPGUI_LAUNCHER", exe);
+  _wputenv_s(L"XPPGUI_LAUNCHER", exe);
   wcscpy(home, exe);
   slash = wcsrchr(home, L'\\');
   if (slash) *slash = 0;
@@ -110,17 +110,17 @@ int main(int argc, char **argv)
   exe[k] = 0;
 #endif
   if (!realpath(exe, real)) strcpy(real, exe);
-  setenv("XPP_LAUNCHER", real, 1);   /* to open more windows */
+  setenv("XPPGUI_LAUNCHER", real, 1);   /* to open more windows */
   strcpy(dir, real);
   snprintf(home, sizeof home, "%s" REL_HOME, dirname(dir));
   if (realpath(home, dir)) strcpy(home, dir);
   snprintf(lib, sizeof lib, "%s" LIBPY, home);
   py = dlopen(lib, RTLD_NOW | RTLD_GLOBAL);
-  if (!py) { fprintf(stderr, "XPP: cannot load %s: %s\n", lib, dlerror()); return 1; }
+  if (!py) { fprintf(stderr, "XPPGUI: cannot load %s: %s\n", lib, dlerror()); return 1; }
   set_home = (set_home_fn)dlsym(py, "Py_SetPythonHome");
   py_main = (main_fn)dlsym(py, "Py_Main");
   decode = (decode_fn)dlsym(py, "Py_DecodeLocale");
-  if (!set_home || !py_main || !decode) { fprintf(stderr, "XPP: incomplete Python runtime\n"); return 1; }
+  if (!set_home || !py_main || !decode) { fprintf(stderr, "XPPGUI: incomplete Python runtime\n"); return 1; }
   set_home(decode(home, NULL));
   pyargv = (wchar_t **)calloc(argc + 5, sizeof(wchar_t *));
   pyargv[n++] = decode(real, NULL);

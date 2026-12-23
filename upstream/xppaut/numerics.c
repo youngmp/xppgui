@@ -1,9 +1,10 @@
 
+#include "mapview.h"
 #include "numerics.h"
-
+#include <strings.h>
 
 #include "menudrive.h"
-#include <stdlib.h> 
+#include "stdfix.h" 
 #include <stdio.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -17,7 +18,10 @@
 #include "storage.h"
 #include "delay_handle.h"
 #include "graf_par.h"
-
+void data_back();
+void usual_integrate_stuff();
+void new_adjoint();
+void new_h_fun();
 extern Window main_win,info_pop;
 extern Display *display;
 extern int DCURY,NDELAYS;
@@ -62,7 +66,7 @@ typedef struct {
 POINCARE_MAP my_pmap;
 
 
-int (*solver)();
+extern int (*solver)();
 extern  double DELTA_T,TEND,T0,TRANS,
 	NULL_ERR,EVEC_ERR,NEWT_ERR;
 extern double BOUND,DELAY,TOLER,ATOLER,HMIN,HMAX;
@@ -80,6 +84,8 @@ extern int POIMAP,POIVAR,POISGN,SOS;
 
  extern int HIST,HVAR,hist_ind,FOREVER,INFLAG;
 extern int MaxEulIter;
+extern double GL4Tol;
+extern int GL4MaxIter;
 extern double EulTol;
 
 extern int AutoEvaluate;
@@ -92,7 +98,7 @@ int  gear();
  int adams();
  int volterra();
  int bak_euler();
- int symplect3();
+ int symplect_gl4();
 
 int cv_bandflag=0,cv_bandupper=1,cv_bandlower=1;
 extern int COLOR,color_total,color_min;
@@ -143,6 +149,10 @@ void  get_num_par(ch)
    switch(ch){
                case 'a':
                        make_adj();
+		       break;
+
+		case 'l':
+		       map_manifold_params();
 		       break;
 
 		case 't': flash(0);
@@ -274,11 +284,9 @@ void  get_num_par(ch)
 			     new_int("Upper band:",&cv_bandupper);
 			   }
 			 }
-		       if(METHOD==SYMPLECT){
-			 if((NODE%2)!=0){
-			   err_msg("Symplectic is only for even dimensions");
-			   METHOD=4;
-			 }
+		       if(METHOD==SYMPLECT){   /* Gauss-Legendre 4: any dimension */
+			 new_float("GL4 tolerance :",&GL4Tol);
+			 new_int("GL4 max iter :",&GL4MaxIter);
 		       }
 			flash(8);
 			break;
@@ -679,7 +687,7 @@ void do_meth()
   case 5: NJMP=1;break;
   case 6: solver=volterra;break;
   case SYMPLECT: 
-       solver=symplect3;
+       solver=symplect_gl4;
        break;
  case BACKEUL: solver=bak_euler;break;
  case RKQS:

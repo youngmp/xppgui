@@ -10,14 +10,14 @@ import os
 import re
 import threading
 
-from PySide6.QtCore import QObject, Qt, Signal, Slot, QTimer, QUrl
-from PySide6.QtGui import QCursor, QDesktopServices, QKeySequence, QAction
+from PySide6.QtCore import QObject, Qt, Signal, Slot
+from PySide6.QtGui import QCursor, QAction
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog,
                                QDialogButtonBox, QFileDialog, QFormLayout,
-                               QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QMenu, QMessageBox, QPushButton, QRadioButton,
+                               QHBoxLayout, QLabel, QLineEdit,
+                               QMenu, QMessageBox, QRadioButton,
                                QScrollArea, QVBoxLayout, QWidget, QButtonGroup,
-                               QWidgetAction, QCompleter)
+                               QWidgetAction)
 
 from . import core as X
 
@@ -192,7 +192,7 @@ class Prompt(QDialog):
 
     def __init__(self, title, label, value, parent=None, ok="OK", cancel="Cancel"):
         super().__init__(parent)
-        self.setWindowTitle(title or "XPP")
+        self.setWindowTitle(title or "XPPGUI")
         self.setObjectName("prompt")
         lay = QVBoxLayout(self)
         q = QLabel(label.strip().rstrip(":") if label else "")
@@ -219,7 +219,7 @@ class Form(QDialog):
 
     def __init__(self, title, names, values, lists, parent=None, ms_style=False):
         super().__init__(parent)
-        self.setWindowTitle(title or "XPP")
+        self.setWindowTitle(title or "XPPGUI")
         self.setObjectName("form")
         outer = QVBoxLayout(self)
         h = QLabel(title)
@@ -278,7 +278,7 @@ class Form(QDialog):
 class ChoiceDialog(QDialog):
     def __init__(self, title, names, checks, radio, parent=None):
         super().__init__(parent)
-        self.setWindowTitle(title or "XPP")
+        self.setWindowTitle(title or "XPPGUI")
         lay = QVBoxLayout(self)
         h = QLabel(title)
         h.setObjectName("formTitle")
@@ -379,7 +379,7 @@ class QtUI(X.HeadlessUI):
     def two(self, q):
         def ask():
             mb = QMessageBox(self._parent())
-            mb.setWindowTitle(q.title or "XPP")
+            mb.setWindowTitle(q.title or "XPPGUI")
             mb.setText(q.msg)
             b1 = mb.addButton(clean_label(q.s1), QMessageBox.AcceptRole)
             b2 = mb.addButton(clean_label(q.s2), QMessageBox.RejectRole)
@@ -392,7 +392,7 @@ class QtUI(X.HeadlessUI):
     def respond(self, q):
         def ask():
             mb = QMessageBox(self._parent())
-            mb.setWindowTitle("XPP")
+            mb.setWindowTitle("XPPGUI")
             mb.setText(q.msg)
             ok = mb.addButton(clean_label(q.s1) or "OK", QMessageBox.AcceptRole)
             keys = _DialogKeys(mb, [])        # Enter or Tab closes it
@@ -442,7 +442,9 @@ class QtUI(X.HeadlessUI):
             return None
         path = self._gui(ask)
         if path:
-            q.value = path
+            # relative where possible: XPP has little room for file names
+            here = os.path.join(os.getcwd(), "")
+            q.value = path[len(here):] if path.startswith(here) else path
             q.result = 1
         else:
             q.result = 0

@@ -22,7 +22,8 @@ import queue
 import sys
 import threading
 
-XOP_LINE, XOP_POINT, XOP_RECT, XOP_FILLRECT, XOP_ARC, XOP_FILLARC, XOP_TEXT = range(1, 8)
+(XOP_LINE, XOP_POINT, XOP_RECT, XOP_FILLRECT, XOP_ARC, XOP_FILLARC, XOP_TEXT,
+ XOP_FILLPOLY) = range(1, 9)
 
 (REQ_WAIT, REQ_POPUP, REQ_STRING, REQ_SBOX, REQ_TWO, REQ_RESPOND, REQ_DIALOG,
  REQ_CHOICE, REQ_FILE, REQ_LOG, REQ_BELL, REQ_EXIT, REQ_MESSAGE, REQ_GONE,
@@ -70,7 +71,34 @@ class Req(C.Structure):
                 ("result", C.c_int)]
 
 
+class AutoLabel(C.Structure):
+    """xpp_auto_label in core/auto_help.c"""
+    _fields_ = [("branch", C.c_int), ("point", C.c_int), ("type", C.c_int), ("label", C.c_int),
+                ("stable", C.c_int), ("par", C.c_double), ("par2", C.c_double),
+                ("per", C.c_double), ("value", C.c_double)]
+
+
+# point types of AUTO, as XPP names them
+AUTO_TYPES = {1: "BP", 2: "LP", 3: "HB", 5: "LP", 6: "BP", 7: "PD", 8: "TR", 9: "EP",
+              -4: "UZ", -9: "MX"}
+AUTO_MX, AUTO_PERIOD, AUTO_STOPPED = 1, 2, 3        # outcomes of a run
+
 HOSTFN = C.CFUNCTYPE(C.c_int, C.POINTER(Req))
+
+
+# file names go to XPP's C code in the encoding its fopen() expects: the file
+# system's on macOS and Linux, the ANSI code page on Windows
+_PATH_ENC = "mbcs" if sys.platform == "win32" else sys.getfilesystemencoding()
+
+
+def path_bytes(path):
+    """A file name as XPP needs it.  Raises UnicodeEncodeError for a name
+    the Windows code page cannot express."""
+    return path.encode(_PATH_ENC, "strict" if sys.platform == "win32" else "surrogateescape")
+
+
+def path_text(b):
+    return b.decode(_PATH_ENC, "replace" if sys.platform == "win32" else "surrogateescape")
 
 
 def _dec(b):
@@ -124,7 +152,8 @@ class Request:
                 self.hints = [_dec(r.hints[i]) for i in range(r.n)]
             except Exception:
                 self.hints = []
-        self.value = C.string_at(r.value).decode("latin-1") if r.value else ""
+        value = C.string_at(r.value) if r.value else b""
+        self.value = path_text(value) if r.kind == REQ_FILE else value.decode("latin-1")
         self.values = []
         if r.values and r.n:
             for i in range(r.n):
@@ -136,7 +165,8 @@ class Request:
         r = self.raw
         r.result = int(self.result)
         if r.value and r.valsize:
-            b = self.value.encode("latin-1", "replace")[: r.valsize - 1] + b"\0"
+            b = path_bytes(self.value) if r.kind == REQ_FILE else self.value.encode("latin-1", "replace")
+            b = b[: r.valsize - 1] + b"\0"
             C.memmove(r.value, b, len(b))
         if r.values and r.n:
             for i, v in enumerate(self.values[: r.n]):
@@ -203,6 +233,7 @@ class Core:
         L.xpp_push_crossing.argtypes = [C.c_ulong, C.c_int]
         L.xpp_push_configure.argtypes = [C.c_ulong, C.c_int, C.c_int]
         L.xpp_push_expose.argtypes = [C.c_ulong]
+        L.xpp_push_close.argtypes = [C.c_ulong]
         L.xpp_named_window.argtypes = [C.c_char_p]
         L.xpp_named_window.restype = C.c_ulong
         L.xpp_graph_windows.argtypes = [C.POINTER(C.c_ulong), C.c_int, C.POINTER(C.c_int)]
@@ -221,6 +252,14 @@ class Core:
         L.xpp_browser_colname.restype = C.c_char_p
         L.xpp_browser_column.argtypes = [C.c_int, C.c_int, C.c_int, C.POINTER(C.c_double)]
         L.xpp_name_list.argtypes = [C.c_int, C.c_int, C.POINTER(C.c_char_p)]
+        L.xpp_version.restype = C.c_char_p
+        L.xpp_auto_set_dir.argtypes = [C.c_char_p]
+        L.xpp_auto_outcome.argtypes = [C.POINTER(C.c_int)] * 2 + [C.POINTER(C.c_char_p)] * 2
+        L.xpp_auto_parname.restype = C.c_char_p
+        L.xpp_auto_diagnose.argtypes = [C.c_char_p, C.c_int]
+        L.xpp_auto_save.argtypes = [C.c_char_p]
+        L.xpp_auto_load.argtypes = [C.c_char_p]
+        L.xpp_auto_labels.argtypes = [C.POINTER(AutoLabel), C.c_int]
         L.xpp_set_screen_size(*screen)
         self._hostfn = HOSTFN(self._host)
         L.xpp_set_host(self._hostfn)
@@ -278,7 +317,7 @@ class Core:
 
     def start(self, args):
         """Start XPP with command-line arguments (e.g. ["model.ode"])."""
-        argv = [b"xppaut"] + [a.encode() if isinstance(a, str) else a for a in args]
+        argv = [b"xppaut"] + [path_bytes(a) if isinstance(a, str) else a for a in args]
         self._argv = (C.c_char_p * (len(argv) + 1))(*argv, None)
 
         def run():
@@ -455,6 +494,16 @@ class Core:
         self.lib.xpp_push_configure(win, int(w), int(h))
         self._notify()
 
+    def push_close(self, win):
+        """The user closed this XPP window.  XPP presses the window's own
+        Close or Cancel button.  Returns False if it has none."""
+        ok = bool(self.lib.xpp_push_close(win))
+        if ok:
+            self.busy = True
+            self.idle_event.clear()
+            self._notify()
+        return ok
+
     def push_expose(self, win):
         self.lib.xpp_push_expose(win)
         self._notify()
@@ -580,5 +629,35 @@ class Core:
                 out.append(_dec(nm.value))
         return out
 
+    # AUTO (core/auto_help.c)
+    def auto_state(self):
+        """What the AUTO window shows besides XPP's drawings."""
+        L = self.lib
+        serial, infinite, text, end = C.c_int(), C.c_int(), C.c_char_p(), C.c_char_p()
+        kind = L.xpp_auto_outcome(C.byref(serial), C.byref(infinite), C.byref(text), C.byref(end))
+        n = L.xpp_auto_labels(None, 0)
+        buf = (AutoLabel * max(n, 1))()
+        L.xpp_auto_labels(buf, n)
+        return dict(serial=serial.value, points=L.xpp_auto_points(), kind=kind,
+                    infinite=bool(infinite.value), text=_dec(text.value), end=_dec(end.value),
+                    can_undo=bool(L.xpp_auto_can_undo()),
+                    can_reverse=bool(L.xpp_auto_can_reverse()), main=L.xpp_auto_mainpar(),
+                    pars=[_dec(L.xpp_auto_parname(i)) for i in range(L.xpp_auto_npar())],
+                    labels=[(b.branch, b.point, AUTO_TYPES.get(b.type, ""), b.label, bool(b.stable),
+                             b.par, b.par2, b.per, b.value) for b in buf[:n]])
+
+    def auto_diagnose(self):
+        """Try the remedies for the MX point that ended the last run:
+        [(number, steps, verdict, parameter reached, description)] or None.
+        Verdicts: 0 failed again, 1 got past, 2 hardly moved, 3 went back."""
+        buf = C.create_string_buffer(8192)
+        if self.lib.xpp_auto_diagnose(buf, len(buf)) < 0:
+            return None
+        out = []
+        for line in _dec(buf.value).splitlines():
+            k, steps, verdict, par, what = line.split("\t")
+            out.append((int(k), int(steps), int(verdict), float(par), what))
+        return out
+
     def file_name(self):
-        return _dec(self.lib.xpp_file_name())
+        return path_text(self.lib.xpp_file_name() or b"")

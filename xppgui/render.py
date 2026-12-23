@@ -12,8 +12,10 @@ under the pointer, in that window's coordinates, the way an X server
 would deliver it; so XPP's own code handles clicks in the plot, zoom
 boxes, the AUTO point picker and so on.
 """
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, Signal, QTimer, QSize
-from PySide6.QtGui import (QColor, QFont, QFontMetrics, QImage, QPainter, QPen,
+import struct
+
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, Signal, QSize
+from PySide6.QtGui import (QColor, QFont, QFontMetrics, QPainter, QPen,
                            QPixmap, QPolygonF, QBrush, QFontDatabase)
 from PySide6.QtWidgets import QWidget, QSizePolicy
 
@@ -131,6 +133,14 @@ class Painter:
                     s = "".join(_GREEK.get(c, c) for c in s)
                 p.setFont(f)
                 p.drawText(QPointF(o.x, o.y), s)
+            elif t == X.XOP_FILLPOLY:
+                xy = struct.unpack_from("%di" % (o.tlen // 4), txt, o.text)
+                p.save()
+                p.setRenderHint(QPainter.Antialiasing, False)   # no seams between facets
+                p.setPen(Qt.NoPen)
+                p.setBrush(QBrush(self.color(o.fg)))
+                p.drawPolygon(QPolygonF([QPointF(o.x + a, o.y + b) for a, b in zip(xy[::2], xy[1::2])]))
+                p.restore()
 
 
 class _Backing:
