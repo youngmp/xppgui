@@ -151,6 +151,7 @@ class AutoWindow(QMainWindow):
         self.stab = XCanvas(self.core, roots=[], toplevel=True)
         self.stab.fit = True          # center XPP's circle whatever its size
         self.stab.setFixedSize(112, 112)
+        self.stab.setFocusPolicy(Qt.NoFocus)
         self.stab.setToolTip("Stability: eigenvalues/Floquet multipliers at the current point")
         sv.addWidget(self.stab, 0, Qt.AlignHCenter)
         sv.addStretch(1)
@@ -165,6 +166,7 @@ class AutoWindow(QMainWindow):
         right.addWidget(self.canvas, 1)
         self.info = XCanvas(self.core, roots=[], toplevel=True)
         self.info.setFixedHeight(64)
+        self.info.setFocusPolicy(Qt.NoFocus)
         self.info.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         right.addWidget(self.info)
         right.addWidget(self._build_notice())
@@ -196,6 +198,13 @@ class AutoWindow(QMainWindow):
         self._resize_timer.timeout.connect(self._send_resize)
         self._want = None
         self.canvas.setFocus()
+
+    def keyPressEvent(self, ev):
+        """Keys work in the whole AUTO window, not only on the diagram."""
+        if self.canvas.hasFocus():
+            super().keyPressEvent(ev)
+        else:
+            self.canvas.keyPressEvent(ev)
 
     # ---- special points, undo, notice ------------------------------------
     def _build_notice(self):

@@ -541,6 +541,15 @@ XPP_API void xpp_box_set(int t, int i, const char *s)
   if (!b || i < 0 || i >= b->n) return;
   set_edit_params(b, i, (char *)s);
 }
+/* what Enter does in one of the box's fields */
+XPP_API void xpp_box_commit(int t, int i, const char *s)
+{
+  BoxList *b = box(t);
+  if (!b || i < 0 || i >= b->n) return;
+  set_edit_params(b, i, (char *)s);
+  set_value_from_box(b, i);
+  if (t == 0 || t == 1) reset_sliders();
+}
 /* what the box's Ok/Go buttons do */
 XPP_API void xpp_box_apply(int t, int go)
 {

@@ -121,14 +121,47 @@ class _KeyPicker(QObject):
 
     def eventFilter(self, obj, ev):
         if ev.type() == ev.Type.KeyPress:
-            t = ev.text().lower()
-            if t and t in self.mapping:
+            t = ev.text()
+            if t.lower() in self.mapping:
+                self.menu._picked = int(self.mapping[t.lower()].data())
+                self.menu.close()
+                return True
+            if len(t) == 1 and "!" <= t <= "~":
+                # XPP takes any key as the answer, so a letter that is not in
+                # the menu closes it (arrows, Enter and Space work the menu)
                 self.menu._picked = ord(t)
                 self.menu.close()
                 return True
             if ev.key() == Qt.Key_Escape:
                 self.menu._picked = 27
         return False
+
+
+class _AnyKey(QObject):
+    """XPP's message and yes/no boxes take any key as the answer: `answer`
+    becomes its code (0 for keys without a character)."""
+
+    MODIFIERS = (Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_Meta, Qt.Key_CapsLock,
+                 Qt.Key_AltGr, Qt.Key_NumLock)
+
+    def __init__(self, box, keys=""):
+        super().__init__(box)
+        self.box, self.keys, self.answer = box, keys or "", None
+        # the system's own message box (macOS) would not show its keys to us
+        box.setOption(QMessageBox.Option.DontUseNativeDialog, True)
+        for w in [box] + box.buttons():
+            w.installEventFilter(self)
+
+    def eventFilter(self, obj, ev):
+        if ev.type() != ev.Type.KeyPress or ev.key() in self.MODIFIERS or \
+                ev.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier):
+            return False
+        if self.answer is None and not ev.isAutoRepeat():
+            t = ev.text()
+            match = [c for c in self.keys if t and c.lower() == t.lower()]
+            self.answer = ord((match or [t or "\0"])[0][0])
+            self.box.done(0)
+        return True
 
 
 class _DialogKeys(QObject):
@@ -383,10 +416,15 @@ class QtUI(X.HeadlessUI):
             mb.setText(q.msg)
             b1 = mb.addButton(clean_label(q.s1), QMessageBox.AcceptRole)
             b2 = mb.addButton(clean_label(q.s2), QMessageBox.RejectRole)
-            mb.setDefaultButton(b1)
+            codes = [ord(c) for c in q.keys[:2]] + [0, 0]    # some questions name one key only
+            # as in XPP, only Y means yes: Enter, Esc and other keys do not
+            mb.setDefaultButton(b2 if q.keys[:1] == "y" else b1)
             mb.setEscapeButton(b2)
+            keys = _AnyKey(mb, q.keys)
             mb.exec()
-            return ord(q.keys[0]) if mb.clickedButton() is b1 else ord(q.keys[1])
+            if keys.answer is not None:
+                return keys.answer
+            return codes[0] if mb.clickedButton() is b1 else codes[1]
         q.result = self._gui(ask)
 
     def respond(self, q):
@@ -394,9 +432,8 @@ class QtUI(X.HeadlessUI):
             mb = QMessageBox(self._parent())
             mb.setWindowTitle("XPPGUI")
             mb.setText(q.msg)
-            ok = mb.addButton(clean_label(q.s1) or "OK", QMessageBox.AcceptRole)
-            keys = _DialogKeys(mb, [])        # Enter or Tab closes it
-            keys.watch(ok)
+            mb.addButton(clean_label(q.s1) or "OK", QMessageBox.AcceptRole)
+            _AnyKey(mb)                       # any key closes it
             mb.exec()
         self._gui(ask)
         q.result = 0

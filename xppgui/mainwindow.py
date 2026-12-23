@@ -28,8 +28,8 @@ import time
 
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QCursor, QDesktopServices, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QDialog, QDockWidget, QFileDialog,
-                               QFrame, QHBoxLayout, QLabel, QListWidget,
+from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDockWidget, QFileDialog,
+                               QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QMainWindow, QMessageBox,
                                QSizePolicy, QTabWidget, QToolBar,
                                QToolButton, QVBoxLayout, QWidget)
@@ -338,6 +338,8 @@ class MainWindow(QMainWindow):
         ds.setWidget(self.sliders)
         ds.setMaximumHeight(110)
         self.addDockWidget(Qt.BottomDockWidgetArea, ds)
+        for x in (d, ds):
+            x.installEventFilter(self)
         self.slider_dock = ds
 
         # the console XPP used to print to, at the very bottom
@@ -911,9 +913,19 @@ class MainWindow(QMainWindow):
             env["PYTHONPATH"] = os.path.dirname(HERE)
         subprocess.Popen(cmd, cwd=os.path.dirname(os.path.abspath(path)) or None, env=env)
 
+    def eventFilter(self, obj, ev):
+        # a panel torn off the window: the keys it does not use still go to XPP
+        if ev.type() == ev.Type.KeyPress and obj in (self.model_dock, self.slider_dock):
+            self.keyPressEvent(ev)
+            return True
+        return super().eventFilter(obj, ev)
+
     def keyPressEvent(self, ev):
         # keys typed anywhere in the main window go to XPP, as in XPP
         from .render import qt_key_to_x
+        if ev.key() == Qt.Key_Escape and isinstance(QApplication.focusWidget(), (QLineEdit, QComboBox)):
+            self.canvas.setFocus()          # Esc leaves a text field
+            return
         k = qt_key_to_x(ev)
         if k:
             self.core.push_key(k[0], self.ids.get("draw") or None, k[1])

@@ -9,12 +9,12 @@ snapshot XPP hands over whenever it becomes idle.
 """
 from PySide6.QtCore import Qt, Signal, QTimer, QAbstractTableModel, QModelIndex
 from PySide6.QtGui import QFont, QColor, QBrush
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFrame,
+from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QCheckBox, QComboBox, QFrame,
                                QGridLayout, QHBoxLayout, QHeaderView, QLabel,
                                QLineEdit, QPlainTextEdit, QPushButton, QSlider,
                                QTableView, QTableWidget, QTableWidgetItem,
                                QToolButton, QVBoxLayout, QWidget, QSizePolicy,
-                               QTabWidget)
+                               QStyledItemDelegate, QTabWidget)
 
 from .render import mono_family
 
@@ -30,6 +30,47 @@ def _button(text, tip="", primary=False):
         b.setObjectName("primary")
     b.setCursor(Qt.PointingHandCursor)
     return b
+
+
+class _FieldKeys(QStyledItemDelegate):
+    """XPP's keys in the value fields: Enter sets the value and goes to the
+    next field, Tab applies all of them, Esc leaves (Enter and Tab are
+    swapped by -msstyle).  Tab and Esc give the keyboard back to the plot."""
+
+    def __init__(self, panel):
+        super().__init__(panel)
+        self.panel = panel
+        self.row = None          # the row being edited
+
+    def createEditor(self, parent, option, index):
+        ed = super().createEditor(parent, option, index)
+        self.row = index.row() if ed else None
+        return ed
+
+    def destroyEditor(self, ed, index):
+        if self.row == index.row():
+            self.row = None
+        super().destroyEditor(ed, index)
+
+    def eventFilter(self, ed, ev):
+        enter = ev.type() == ev.Type.KeyPress and ev.key() in (Qt.Key_Return, Qt.Key_Enter)
+        tab = ev.type() == ev.Type.KeyPress and ev.key() == Qt.Key_Tab
+        esc = ev.type() == ev.Type.KeyPress and ev.key() == Qt.Key_Escape
+        if not (enter or tab or esc):
+            return super().eventFilter(ed, ev)
+        row = self.row
+        if esc:
+            self.closeEditor.emit(ed, QAbstractItemDelegate.EndEditHint.RevertModelCache)
+            self.panel.main.canvas.setFocus()
+            return True
+        self.commitData.emit(ed)
+        self.closeEditor.emit(ed, QAbstractItemDelegate.EndEditHint.NoHint)
+        if enter != bool(self.panel.core.lib.xpp_ms_style()):
+            self.panel._set_and_next(row)
+        else:
+            self.panel._apply(False)
+            self.panel.main.canvas.setFocus()
+        return True
 
 
 class BoxPanel(QWidget):
@@ -65,6 +106,9 @@ class BoxPanel(QWidget):
         self.table.setAlternatingRowColors(True)
         self.table.setEditTriggers(QAbstractItemView.AllEditTriggers)
         self.table.itemChanged.connect(self._changed)
+        self.fields = _FieldKeys(self)
+        self.table.setItemDelegate(self.fields)
+        self.table.installEventFilter(self)
         mono = QFont(mono_family())
         self.table.setFont(mono)
         lay.addWidget(self.table, 1)
@@ -113,7 +157,8 @@ class BoxPanel(QWidget):
             if v is None:
                 v = QTableWidgetItem()
                 self.table.setItem(i, 1, v)
-            if i not in self._dirty:
+            # leave alone what is being typed
+            if i not in self._dirty and i != self.fields.row:
                 v.setText(val)
                 v.setForeground(QBrush())
             if self.kind == IC:
@@ -144,6 +189,29 @@ class BoxPanel(QWidget):
         elif c == 2 and self.kind == IC:
             v = 1 if item.checkState() == Qt.Checked else 0
             self.core.run(lambda r=r, v=v: self.core.lib.xpp_ic_set_checked(r, v))
+
+    def eventFilter(self, obj, ev):
+        # a value is selected but not being typed in
+        if obj is self.table and ev.type() == ev.Type.KeyPress and self.fields.row is None:
+            if ev.key() == Qt.Key_Escape:
+                self.main.canvas.setFocus()
+                return True
+        return super().eventFilter(obj, ev)
+
+    def _set_and_next(self, row):
+        text = self._dirty.pop(row, None)
+        if text is not None:
+            s = text.encode("latin-1", "replace")
+            self.table.item(row, 1).setForeground(QBrush())
+            self._dirty.pop(row, None)
+            self.core.run(lambda: self.core.lib.xpp_box_commit(self.kind, row, s))
+        n = self.table.rowCount()
+        for r in [(row + k) % n for k in range(1, n + 1)]:
+            if not self.table.isRowHidden(r):
+                self.table.setCurrentCell(r, 1)      # this alone starts editing, if r is new
+                if self.fields.row != r:
+                    self.table.editItem(self.table.item(r, 1))
+                return
 
     def _apply(self, go):
         edits = dict(self._dirty)
@@ -413,6 +481,10 @@ class DataPanel(QWidget):
                ("delcol", "Del col", "Delete a column"),
                ("table", "Table", "Make a lookup table from a column")]
 
+    # the keys of XPP's data browser window
+    KEYS = {"f": "find", "g": "get", "p": "replace", "u": "unreplace", "s": "first", "e": "last",
+            "r": "restore", "w": "write", "l": "load", "a": "addcol", "d": "delcol", "t": "table"}
+
     def __init__(self, main):
         super().__init__()
         self.main, self.core = main, main.core
@@ -421,7 +493,8 @@ class DataPanel(QWidget):
         bar = QGridLayout()
         bar.setSpacing(4)
         for i, (a, t, tip) in enumerate(self.ACTIONS):
-            b = _button(t, tip)
+            key = next(k for k, v in self.KEYS.items() if v == a)
+            b = _button(t, "%s  [%s]" % (tip, key.upper()))
             b.clicked.connect(lambda _=False, a=a: self._action(a))
             bar.addWidget(b, i // 6, i % 6)
         lay.addLayout(bar)
@@ -434,11 +507,34 @@ class DataPanel(QWidget):
         self.view.horizontalHeader().setDefaultSectionSize(96)
         self.view.verticalHeader().setDefaultSectionSize(20)
         self.view.clicked.connect(self._pick)
+        self.view.installEventFilter(self)
         lay.addWidget(self.view, 1)
         self.status = QLabel("")
         self.status.setObjectName("subtle")
         lay.addWidget(self.status)
         self._key = None
+
+    def eventFilter(self, obj, ev):
+        if obj is self.view and ev.type() == ev.Type.KeyPress and self._browser_key(ev):
+            return True
+        return super().eventFilter(obj, ev)
+
+    def keyPressEvent(self, ev):          # keys the buttons above do not use
+        if not self._browser_key(ev):
+            super().keyPressEvent(ev)
+
+    def _browser_key(self, ev):
+        """While the data has the keyboard, XPP's data browser keys work.
+        Other letters do nothing there, and Esc goes back to the plot."""
+        if ev.modifiers() & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier):
+            return False
+        if ev.key() == Qt.Key_Escape:
+            self.main.canvas.setFocus()
+            return True
+        t = ev.text().lower()
+        if t in self.KEYS and t:
+            self._action(self.KEYS[t])
+        return len(t) == 1 and "!" <= t <= "~"
 
     def _pick(self, idx):
         r = idx.row()
