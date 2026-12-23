@@ -83,6 +83,14 @@ window, as in XPP, and `-script file.xps` runs an XPP script.
   accepts the form (XPP's `-msstyle` option swaps them); in a one-field
   prompt or a check list, Enter or Tab accepts; Esc cancels.
   Form fields that XPP backs with a name list get a completing drop-down.
+  Any key answers a yes/no question, and only Y means yes: `F Q Y` quits. Any
+  key closes a message, and a key that is not in a menu closes the menu. Arrow
+  keys and Enter also work in menus, which XPP's own menus do not have.
+- **Keys in the panels.** In a value field, Enter sets the value and goes to the
+  next field, Tab applies them all, and Esc leaves the field. Click a row in the
+  Data tab to use the keys of XPP's data browser (F Find, G Get, P Replace, …);
+  Esc goes back to the plot. All other keys go to XPP's menu, wherever you
+  clicked last, except in a text field.
 - **Other XPP windows.** The array plot, animator, calculator, equation
   editor, text viewer, torus chooser and so on open as windows drawn by
   XPP itself, with themed buttons. Input is delivered to XPP.

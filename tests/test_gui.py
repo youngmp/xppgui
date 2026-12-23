@@ -19,7 +19,7 @@ def run(args, tmp_path, **kw):
 
 
 @pytest.mark.parametrize("cases", [
-    ["about"], ["panel_cancel"], ["slider_typing"], ["reopen_windows"], ["close_while_computing"],
+    ["about"], ["quit_keys"], ["menu_keys"], ["panel_keys"], ["auto_keys"], ["panel_cancel"], ["slider_typing"], ["reopen_windows"], ["close_while_computing"],
     ["names_with_accents"], ["auto_crash", "auto_restore"]], ids=lambda c: c[-1])
 def test_window(cases, tmp_path):
     for case in cases:
