@@ -1,4 +1,4 @@
-"""File > Open must start exactly one new XPP window, never a cascade.
+"""File > Open must start exactly one new XPPGUI window, never a cascade.
 
 On macOS a file named on an app's command line also arrives as an "open
 file" event; a new window used to treat that as a fresh request and start
@@ -22,7 +22,7 @@ def run(tmp_path, mode, seconds=14):
     launcher.write_text("#!/bin/sh\nexec %s %s \"$@\"\n" % (sys.executable,
                         os.path.join(HERE, "macos_open_emulation.py")))
     launcher.chmod(0o755)
-    env = dict(os.environ, XPP_LAUNCHER=str(launcher), EMU_LOG=log,
+    env = dict(os.environ, XPPGUI_LAUNCHER=str(launcher), EMU_LOG=log,
                EMU_SECOND=os.path.join(ODE, "fhn.ode"), QT_QPA_PLATFORM="offscreen")
     env[mode] = "1"
     p = subprocess.Popen([sys.executable, os.path.join(HERE, "macos_open_emulation.py"),

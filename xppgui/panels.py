@@ -600,7 +600,7 @@ class ConsolePanel(QWidget):
 
     def _save(self):
         from PySide6.QtWidgets import QFileDialog
-        path, _ = QFileDialog.getSaveFileName(self, "Save console output", "xpp-output.txt",
+        path, _ = QFileDialog.getSaveFileName(self, "Save console output", "xppgui-output.txt",
                                               "Text files (*.txt);;All files (*)")
         if path:
             with open(path, "w", encoding="utf-8") as f:

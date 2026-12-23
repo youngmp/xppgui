@@ -1,9 +1,9 @@
-# Builds the XPP applications and tests each one on its own OS.
+# Builds the XPPGUI applications and tests each one on its own OS.
 #
 #   bundle   (Linux)  cross-builds all three apps with zig:
-#                     XPP-macOS-universal.zip, XPP-Windows-x64.zip, XPP-Linux-x86_64.tar.xz
-#   macos    signs XPP.app (ad hoc), runs its self-test on Apple Silicon and on Intel
-#   windows  runs XPP.exe's self-test
+#                     XPPGUI-macOS-universal.zip, XPPGUI-Windows-x64.zip, XPPGUI-Linux-x86_64.tar.xz
+#   macos    signs XPPGUI.app (ad hoc), runs its self-test on Apple Silicon and on Intel
+#   windows  runs XPPGUI.exe's self-test
 #   linux    runs the headless command sweep and the app's self-test
 #   release  on a v* tag, attaches the apps to a GitHub release
 name: build
@@ -61,27 +61,27 @@ jobs:
         with: {name: apps}
       - name: Unpack and sign
         run: |
-          ditto -x -k XPP-macOS-universal.zip .
-          lipo -info XPP.app/Contents/MacOS/XPP
+          ditto -x -k XPPGUI-macOS-universal.zip .
+          lipo -info XPPGUI.app/Contents/MacOS/XPPGUI
           # ad-hoc sign every binary, then seal the bundle (the Qt frameworks
           # in the PySide6 wheel are flattened, so no --deep)
-          find XPP.app/Contents/Resources -type f \( -name '*.so' -o -name '*.dylib' -o -perm -u+x \) \
+          find XPPGUI.app/Contents/Resources -type f \( -name '*.so' -o -name '*.dylib' -o -perm -u+x \) \
             -exec sh -c 'file -b "$1" | grep -q Mach-O && codesign --force --sign - "$1"' _ {} \;
-          codesign --force --sign - XPP.app
-          codesign --verify --verbose XPP.app
-          rm XPP-macOS-universal.zip
-          ditto -c -k --keepParent XPP.app XPP-macOS-universal.zip
+          codesign --force --sign - XPPGUI.app
+          codesign --verify --verbose XPPGUI.app
+          rm XPPGUI-macOS-universal.zip
+          ditto -c -k --keepParent XPPGUI.app XPPGUI-macOS-universal.zip
       - name: Self-test
-        run: XPP.app/Contents/MacOS/XPP --selftest "$PWD/selftest"
+        run: XPPGUI.app/Contents/MacOS/XPPGUI --selftest "$PWD/selftest"
       - name: No window cascade (real AppKit file-open events)
         run: |
           # macOS delivers command-line file names as "open file" events;
           # that once made each new window open another.  Start the app both
           # ways a second window is started and require exactly one process.
-          ODE="$PWD/XPP.app/Contents/Resources/python/lib/python3.12/site-packages/xppgui/data/ode/lecar.ode"
-          count() { pgrep -f "XPP.app/Contents/MacOS/XPP" | wc -l | tr -d ' '; }
-          XPP.app/Contents/MacOS/XPP "$ODE" & sleep 20; n1=$(count); pkill -9 -f XPP.app/Contents/MacOS/XPP; sleep 2
-          XPP_OPEN_FILE="$ODE" XPP.app/Contents/MacOS/XPP & sleep 20; n2=$(count); pkill -9 -f XPP.app/Contents/MacOS/XPP
+          ODE="$PWD/XPPGUI.app/Contents/Resources/python/lib/python3.12/site-packages/xppgui/data/ode/lecar.ode"
+          count() { pgrep -f "XPPGUI.app/Contents/MacOS/XPPGUI" | wc -l | tr -d ' '; }
+          XPPGUI.app/Contents/MacOS/XPPGUI "$ODE" & sleep 20; n1=$(count); pkill -9 -f XPPGUI.app/Contents/MacOS/XPPGUI; sleep 2
+          XPPGUI_OPEN_FILE="$ODE" XPPGUI.app/Contents/MacOS/XPPGUI & sleep 20; n2=$(count); pkill -9 -f XPPGUI.app/Contents/MacOS/XPPGUI
           echo "processes: argv=$n1 env=$n2"
           test "$n1" = 1 && test "$n2" = 1
       - uses: actions/upload-artifact@v4
@@ -93,7 +93,7 @@ jobs:
         if: matrix.runner == 'macos-15'
         with:
           name: macos-signed
-          path: XPP-macOS-universal.zip
+          path: XPPGUI-macOS-universal.zip
           compression-level: 0
 
   windows:
@@ -103,11 +103,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: apps}
       - name: Unpack
-        run: Expand-Archive XPP-Windows-x64.zip -DestinationPath .
+        run: Expand-Archive XPPGUI-Windows-x64.zip -DestinationPath .
       - name: Self-test
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath XPP\XPP.exe -ArgumentList '--selftest', "$PWD\selftest" -Wait -PassThru
+          $p = Start-Process -FilePath XPPGUI\XPPGUI.exe -ArgumentList '--selftest', "$PWD\selftest" -Wait -PassThru
           Get-Content selftest\results.txt
           exit $p.ExitCode
       - uses: actions/upload-artifact@v4
@@ -135,8 +135,8 @@ jobs:
           python -m pytest -q tests/test_open_windows.py tests/test_cases.py tests/test_gui.py tests/test_models.py
       - name: App self-test
         run: |
-          tar xJf XPP-Linux-x86_64.tar.xz
-          XPP/XPP --selftest "$PWD/selftest"
+          tar xJf XPPGUI-Linux-x86_64.tar.xz
+          XPPGUI/XPPGUI --selftest "$PWD/selftest"
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -148,7 +148,7 @@ jobs:
         with: {name: apps}
       - uses: actions/download-artifact@v4
         with: {name: macos-signed, path: signed}
-      - run: mv signed/XPP-macOS-universal.zip .
+      - run: mv signed/XPPGUI-macOS-universal.zip .
       - uses: softprops/action-gh-release@v2
         with:
           name: ${{ needs.bundle.outputs.title }}
@@ -158,6 +158,6 @@ jobs:
             or give wrong results; check anything important against the original XPPAUT.
             Provided "as is", without warranty of any kind (GPL-2.0).
           files: |
-            XPP-macOS-universal.zip
-            XPP-Windows-x64.zip
-            XPP-Linux-x86_64.tar.xz
+            XPPGUI-macOS-universal.zip
+            XPPGUI-Windows-x64.zip
+            XPPGUI-Linux-x86_64.tar.xz

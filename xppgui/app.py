@@ -48,14 +48,14 @@ def _norm(path):
 
 
 def log_dir():
-    """Where XPP writes its crash log (xpp-crash.log)."""
+    """Where XPPGUI writes its crash log (xppgui-crash.log)."""
     if sys.platform == "win32":
         base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-        d = os.path.join(base, "XPP")
+        d = os.path.join(base, "XPPGUI")
     elif sys.platform == "darwin":
-        d = os.path.expanduser("~/Library/Logs/XPP")
+        d = os.path.expanduser("~/Library/Logs/XPPGUI")
     else:
-        d = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "xpp")
+        d = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "xppgui")
     try:
         os.makedirs(d, exist_ok=True)
     except OSError:
@@ -70,7 +70,7 @@ def _install_crash_log():
     a double-clicked app has no terminal to print to."""
     import faulthandler
     import traceback
-    path = os.path.join(log_dir(), "xpp-crash.log")
+    path = os.path.join(log_dir(), "xppgui-crash.log")
     try:
         f = open(path, "w", buffering=1, encoding="utf-8")
     except OSError:
@@ -89,8 +89,8 @@ def _install_crash_log():
         try:
             from PySide6.QtWidgets import QApplication, QMessageBox
             if QApplication.instance() is not None:
-                QMessageBox.critical(None, "XPP error",
-                                     "XPP hit an unexpected error.\n\n%s\n\nDetails were saved to:\n%s"
+                QMessageBox.critical(None, "XPPGUI error",
+                                     "XPPGUI hit an unexpected error.\n\n%s\n\nDetails were saved to:\n%s"
                                      % (text.strip().splitlines()[-1], path))
         except Exception:
             pass
@@ -169,8 +169,8 @@ def _main(argv=None):
             except Exception:
                 pass
     qInstallMessageHandler(qt_messages)
-    app.setApplicationName("XPP")
-    app.setOrganizationName("XPPAUT")
+    app.setApplicationName("XPPGUI")
+    app.setOrganizationName("XPPGUI")
     app.setStyle("Fusion")
     app.setWindowIcon(theme.app_icon())
     app.setStyleSheet(theme.stylesheet())
@@ -179,7 +179,7 @@ def _main(argv=None):
     ode = models[0] if models else None
     # a window opened from File > Open gets its model this way (see
     # MainWindow.open_path), not on the command line
-    handed = os.environ.pop("XPP_OPEN_FILE", None)
+    handed = os.environ.pop("XPPGUI_OPEN_FILE", None)
     if handed:
         # opened from another window's File > Open: this is the model, and
         # nothing else on the command line is meant for XPP

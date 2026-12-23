@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Assemble self-contained XPP applications without needing the target OS:
+Assemble self-contained XPPGUI applications without needing the target OS:
 
-    python packaging/build_bundle.py --target macos     # dist/XPP-macOS-universal.zip  (XPP.app)
-    python packaging/build_bundle.py --target windows   # dist/XPP-Windows-x64.zip      (XPP\\XPP.exe)
-    python packaging/build_bundle.py --target linux     # dist/XPP-Linux-x86_64.tar.xz
+    python packaging/build_bundle.py --target macos     # dist/XPPGUI-macOS-universal.zip  (XPPGUI.app)
+    python packaging/build_bundle.py --target windows   # dist/XPPGUI-Windows-x64.zip      (XPPGUI\\XPPGUI.exe)
+    python packaging/build_bundle.py --target linux     # dist/XPPGUI-Linux-x86_64.tar.xz
 
 Each bundle holds
   * the XPP core (libxppcore), compiled by core/build_core.py with zig for
@@ -82,7 +82,7 @@ QT_DROP_WINDOWS = ["DBus"]
 QT_KEEP_PLUGINS = {"platforms", "platformthemes", "platforminputcontexts", "xcbglintegrations",
                    "wayland-decoration-client", "wayland-graphics-integration-client",
                    "wayland-shell-integration", "egldeviceintegrations"}
-# within platforms/: the native one, plus offscreen for XPP --selftest
+# within platforms/: the native one, plus offscreen for XPPGUI --selftest
 QT_PLATFORM_PLUGINS = ("qwindows", "qcocoa", "qxcb", "qwayland", "qoffscreen")
 PY_DROP = ["idlelib", "tkinter", "turtledemo", "test", "ensurepip", "lib2to3", "pydoc_data",
            "unittest/test", "distutils/tests", "sqlite3/test", "ctypes/test", "tcl8.6", "tk8.6",
@@ -360,11 +360,11 @@ def build_launcher(target, dest):
     zig = [sys.executable, "-m", "ziglang", "cc", "-O2"]
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     if target == "windows":
-        ico = os.path.join(HERE, "xpp.ico")
+        ico = os.path.join(HERE, "xppgui.ico")
         if not os.path.exists(ico):
             make_ico(ico)
         subprocess.check_call(zig + ["-target", "x86_64-windows-gnu", "-municode", src,
-                                     os.path.join(HERE, "xpp.rc"), "-o", dest,
+                                     os.path.join(HERE, "xppgui.rc"), "-o", dest,
                                      "-lshell32", "-luser32", "-Wl,--subsystem,windows"],
                               cwd=HERE)
         pdb = os.path.splitext(dest)[0] + ".pdb"
@@ -473,11 +473,11 @@ open(%r, "wb").write(head + ent + body)
 INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleName</key><string>XPP</string>
-  <key>CFBundleDisplayName</key><string>XPP</string>
-  <key>CFBundleIdentifier</key><string>org.xppaut.xpp</string>
-  <key>CFBundleExecutable</key><string>XPP</string>
-  <key>CFBundleIconFile</key><string>XPP.icns</string>
+  <key>CFBundleName</key><string>XPPGUI</string>
+  <key>CFBundleDisplayName</key><string>XPPGUI</string>
+  <key>CFBundleIdentifier</key><string>io.github.youngmp.xppgui</string>
+  <key>CFBundleExecutable</key><string>XPPGUI</string>
+  <key>CFBundleIconFile</key><string>XPPGUI.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>{v}</string>
   <key>CFBundleVersion</key><string>{v}</string>
@@ -486,7 +486,7 @@ INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>LSArchitecturePriority</key><array><string>arm64</string><string>x86_64</string></array>
   <key>CFBundleDocumentTypes</key><array><dict>
-    <key>CFBundleTypeName</key><string>XPP ODE file</string>
+    <key>CFBundleTypeName</key><string>XPPAUT ODE file</string>
     <key>CFBundleTypeRole</key><string>Editor</string>
     <key>CFBundleTypeExtensions</key><array><string>ode</string></array>
     <key>LSHandlerRank</key><string>Owner</string>
@@ -534,7 +534,7 @@ def main():
     os.makedirs(stage)
 
     if t == "macos":
-        app = os.path.join(stage, "XPP.app")
+        app = os.path.join(stage, "XPPGUI.app")
         contents = os.path.join(app, "Contents")
         rt = os.path.join(contents, "Resources", "python")
         arm, x86 = os.path.join(BUILD, "py-arm64"), os.path.join(BUILD, "py-x86_64")
@@ -544,23 +544,23 @@ def main():
         prune_python(x86, t)
         log("merge arm64 + x86_64 runtimes")
         merge_trees(arm, x86, rt)
-        launcher = os.path.join(contents, "MacOS", "XPP")
-        top = "XPP.app"
-        archive = os.path.join(DIST, "XPP-macOS-universal.zip")
+        launcher = os.path.join(contents, "MacOS", "XPPGUI")
+        top = "XPPGUI.app"
+        archive = os.path.join(DIST, "XPPGUI-macOS-universal.zip")
     elif t == "windows":
-        top = "XPP"
+        top = "XPPGUI"
         rt = os.path.join(stage, top, "runtime")
         extract_python(PBS_TRIPLES[t][0], rt)
         prune_python(rt, t)
-        launcher = os.path.join(stage, top, "XPP.exe")
-        archive = os.path.join(DIST, "XPP-Windows-x64.zip")
+        launcher = os.path.join(stage, top, "XPPGUI.exe")
+        archive = os.path.join(DIST, "XPPGUI-Windows-x64.zip")
     else:
-        top = "XPP"
+        top = "XPPGUI"
         rt = os.path.join(stage, top, "runtime")
         extract_python(PBS_TRIPLES[t][0], rt)
         prune_python(rt, t)
-        launcher = os.path.join(stage, top, "XPP")
-        archive = os.path.join(DIST, "XPP-Linux-x86_64.tar.xz")
+        launcher = os.path.join(stage, top, "XPPGUI")
+        archive = os.path.join(DIST, "XPPGUI-Linux-x86_64.tar.xz")
 
     sp = site_packages(rt, t)
     log("install PySide6", PYSIDE)
@@ -580,10 +580,10 @@ def main():
     if t == "macos":
         open(os.path.join(contents, "Info.plist"), "w").write(INFO_PLIST.format(v=APP_VERSION))
         open(os.path.join(contents, "PkgInfo"), "w").write("APPL????")
-        make_icns(os.path.join(contents, "Resources", "XPP.icns"))
+        make_icns(os.path.join(contents, "Resources", "XPPGUI.icns"))
     if t == "windows":
         with open(os.path.join(stage, top, "README.txt"), "w") as f:
-            f.write("%s\r\n\r\nRun XPP.exe. Keep the runtime folder next to it.\r\n"
+            f.write("%s\r\n\r\nRun XPPGUI.exe. Keep the runtime folder next to it.\r\n"
                     "Example models are in runtime\\Lib\\site-packages\\xppgui\\data\\ode.\r\n" % TITLE)
 
     if a.no_archive:

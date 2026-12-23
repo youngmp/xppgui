@@ -167,7 +167,7 @@ def main():
     name, folder = sys.argv[1:]
     from xppgui.mainwindow import MainWindow
     app = QApplication([])
-    app.setApplicationName("XPP-test")
+    app.setApplicationName("XPPGUI-test")
     model = os.path.join(folder, "model.ode")
     if name == "names_with_accents":
         os.makedirs(os.path.join(folder, "é ж"), exist_ok=True)

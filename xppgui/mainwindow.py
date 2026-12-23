@@ -48,19 +48,19 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def app_launcher():
-    """The XPP application executable when running as the bundled app,
+    """The XPPGUI application executable when running as the bundled app,
     else None (running from source with a normal Python).
 
-    The launcher records itself in XPP_LAUNCHER; on Windows that variable
+    The launcher records itself in XPPGUI_LAUNCHER; on Windows that variable
     used to be invisible to Python, so also recognise the launcher itself as
-    the interpreter (sys.executable is XPP.exe / XPP when the app embeds
+    the interpreter (sys.executable is XPPGUI.exe / XPPGUI when the app embeds
     Python).  Passing "-m xppgui" to the launcher made XPP read "-m" as an
     option and "xppgui" as the model name."""
-    launcher = os.environ.get("XPP_LAUNCHER")
+    launcher = os.environ.get("XPPGUI_LAUNCHER")
     if launcher and os.path.isfile(launcher):
         return launcher
     exe = sys.executable or ""
-    if os.path.isfile(exe) and os.path.splitext(os.path.basename(exe))[0].lower() == "xpp":
+    if os.path.isfile(exe) and os.path.splitext(os.path.basename(exe))[0].lower() == "xppgui":
         return exe
     return None
 
@@ -115,7 +115,7 @@ class GenericWindow(QDialog):
         self.canvas.wants_resize = self._resized
         lay.addWidget(self.canvas)
         info = self.core.info(win)
-        self.setWindowTitle((info.title.decode("latin-1") if info and info.title else "XPP"))
+        self.setWindowTitle((info.title.decode("latin-1") if info and info.title else "XPPGUI"))
         if info:
             self.resize(max(info.w, 120), max(info.h, 60))
         self._t = QTimer(self)
@@ -165,7 +165,7 @@ class CommandPanel(QFrame):
         v.setContentsMargins(6, 6, 6, 6)
         v.setSpacing(2)
         head = QHBoxLayout()
-        self.title = QLabel("XPP")
+        self.title = QLabel("MENU")
         self.title.setObjectName("sideTitle")
         head.addWidget(self.title)
         head.addStretch(1)
@@ -188,7 +188,7 @@ class CommandPanel(QFrame):
         if key == self._key:
             return
         self._key = key
-        self.title.setText({0: "MAIN MENU", 1: "FILE", 2: "NUMERICS"}.get(state, "XPP"))
+        self.title.setText({0: "MAIN MENU", 1: "FILE", 2: "NUMERICS"}.get(state, "MENU"))
         self.back.setVisible(state in (1, 2))
         self.list.clear()
         for k, name, hint in entries:
@@ -218,8 +218,8 @@ class MainWindow(QMainWindow):
     def __init__(self, ode_path, extra_args=()):
         super().__init__()
         self.ode_path = ode_path
-        self.model_name = os.path.basename(ode_path) if ode_path else "XPP"
-        self.setWindowTitle("XPP — " + self.model_name)
+        self.model_name = os.path.basename(ode_path) if ode_path else "XPPGUI"
+        self.setWindowTitle("XPPGUI — " + self.model_name)
         self.setWindowIcon(theme.app_icon())
         self.ui = QtUI(self)
         self.core = X.Core(self.ui)
@@ -268,7 +268,7 @@ class MainWindow(QMainWindow):
             args.append(os.path.basename(ode_path))
         # AUTO's files (fort.*, <model>.b/.d/.s): in $HOME, as XPP does it, two
         # windows would overwrite each other's
-        self.auto_dir = tempfile.mkdtemp(prefix="xpp-auto-")
+        self.auto_dir = tempfile.mkdtemp(prefix="xppgui-auto-")
         self.core.lib.xpp_auto_set_dir(X.path_bytes(self.auto_dir))
         self.recovery = Recovery(self.core, ode_path) if ode_path else None
         self.core.capture_output()
@@ -441,7 +441,7 @@ class MainWindow(QMainWindow):
             else:
                 self._leaf(mf, it["label"], ["f", it["key"]], it.get("hint", ""))
         mf.addSeparator()
-        q = self._leaf(mf, "Quit", ["f", "q"], "Quit XPP")
+        q = self._leaf(mf, "Quit", ["f", "q"], "Quit XPPGUI")
         q.setShortcut(QKeySequence.Quit)
 
         mi = mb.addMenu("&Integrate")
@@ -504,7 +504,7 @@ class MainWindow(QMainWindow):
         mv.addAction(act)
 
         mh = mb.addMenu("&Help")
-        for label, page in (("XPP help", "xpphelp.html"), ("Keyboard shortcuts", "keys.html"),
+        for label, page in (("XPPAUT help", "xpphelp.html"), ("Keyboard shortcuts", "keys.html"),
                             ("Writing ODE files", "xppodes.html"), ("AUTO", "xppauto.html"),
                             ("Numerics", "xppnumerics.html")):
             act = QAction(label, self)
@@ -626,7 +626,7 @@ class MainWindow(QMainWindow):
         first = not self.snapshot
         self.snapshot = snap
         self._track_toplevels()
-        report = os.environ.get("XPP_REPORT_LOADED")
+        report = os.environ.get("XPPGUI_REPORT_LOADED")
         if first and report:
             # self-test of File > Open: say which model this window loaded, quit
             try:
@@ -774,9 +774,9 @@ class MainWindow(QMainWindow):
             tail = "\n".join(lines[-25:]) or "(no output)"
             mb = QMessageBox(self)
             mb.setIcon(QMessageBox.Warning)
-            mb.setWindowTitle("XPP")
-            mb.setText("XPP stopped while loading %s (exit code %d)." % (self.model_name, code))
-            mb.setInformativeText("XPP's last messages are below.")
+            mb.setWindowTitle("XPPGUI")
+            mb.setText("XPPAUT stopped while loading %s (exit code %d)." % (self.model_name, code))
+            mb.setInformativeText("XPPAUT's last messages are below.")
             mb.setDetailedText(tail)
             mb.exec()
         QApplication.instance().quit()
@@ -786,7 +786,7 @@ class MainWindow(QMainWindow):
         old = find_recovery(self.ode_path) if self.ode_path else None
         if not old:
             return
-        mb = QMessageBox(QMessageBox.Question, "XPP", "XPP ended unexpectedly the last time it had "
+        mb = QMessageBox(QMessageBox.Question, "XPPGUI", "XPPGUI ended unexpectedly the last time it had "
                          "%s open.\n\nRestore its AUTO diagram (%d points, saved %s)?"
                          % (self.model_name, old["points"], time.ctime(old["time"])), parent=self)
         restore = mb.addButton("Restore", QMessageBox.AcceptRole)
@@ -888,7 +888,7 @@ class MainWindow(QMainWindow):
 
     def open_path(self, path):
         """XPP keeps one model per process, so another model opens in a
-        new XPP window (process)."""
+        new XPPGUI window (process)."""
         now = time.monotonic()
         recent = [t for t in getattr(self, "_launches", []) if now - t < 10.0]
         if len(recent) >= 3:
@@ -906,7 +906,7 @@ class MainWindow(QMainWindow):
         # the file goes in the environment, not on the command line: macOS
         # turns command-line file names into "open file" requests, which
         # used to make the new window open yet another one
-        env["XPP_OPEN_FILE"] = os.path.abspath(path)
+        env["XPPGUI_OPEN_FILE"] = os.path.abspath(path)
         if not launcher:
             env["PYTHONPATH"] = os.path.dirname(HERE)
         subprocess.Popen(cmd, cwd=os.path.dirname(os.path.abspath(path)) or None, env=env)
@@ -935,7 +935,7 @@ class MainWindow(QMainWindow):
             self.flash("Stopping the computation to quit…")
         elif time.monotonic() - self._closing > 3:
             self.abort()
-            if QMessageBox.question(self, "XPP", "XPP has not stopped yet. Quit anyway?\n\n"
+            if QMessageBox.question(self, "XPPGUI", "The computation has not stopped yet. Quit anyway?\n\n"
                                     "Results that were not saved are lost.") == QMessageBox.Yes:
                 self.cleanup()
                 os._exit(1)

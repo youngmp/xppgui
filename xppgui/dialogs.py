@@ -192,7 +192,7 @@ class Prompt(QDialog):
 
     def __init__(self, title, label, value, parent=None, ok="OK", cancel="Cancel"):
         super().__init__(parent)
-        self.setWindowTitle(title or "XPP")
+        self.setWindowTitle(title or "XPPGUI")
         self.setObjectName("prompt")
         lay = QVBoxLayout(self)
         q = QLabel(label.strip().rstrip(":") if label else "")
@@ -219,7 +219,7 @@ class Form(QDialog):
 
     def __init__(self, title, names, values, lists, parent=None, ms_style=False):
         super().__init__(parent)
-        self.setWindowTitle(title or "XPP")
+        self.setWindowTitle(title or "XPPGUI")
         self.setObjectName("form")
         outer = QVBoxLayout(self)
         h = QLabel(title)
@@ -278,7 +278,7 @@ class Form(QDialog):
 class ChoiceDialog(QDialog):
     def __init__(self, title, names, checks, radio, parent=None):
         super().__init__(parent)
-        self.setWindowTitle(title or "XPP")
+        self.setWindowTitle(title or "XPPGUI")
         lay = QVBoxLayout(self)
         h = QLabel(title)
         h.setObjectName("formTitle")
@@ -379,7 +379,7 @@ class QtUI(X.HeadlessUI):
     def two(self, q):
         def ask():
             mb = QMessageBox(self._parent())
-            mb.setWindowTitle(q.title or "XPP")
+            mb.setWindowTitle(q.title or "XPPGUI")
             mb.setText(q.msg)
             b1 = mb.addButton(clean_label(q.s1), QMessageBox.AcceptRole)
             b2 = mb.addButton(clean_label(q.s2), QMessageBox.RejectRole)
@@ -392,7 +392,7 @@ class QtUI(X.HeadlessUI):
     def respond(self, q):
         def ask():
             mb = QMessageBox(self._parent())
-            mb.setWindowTitle("XPP")
+            mb.setWindowTitle("XPPGUI")
             mb.setText(q.msg)
             ok = mb.addButton(clean_label(q.s1) or "OK", QMessageBox.AcceptRole)
             keys = _DialogKeys(mb, [])        # Enter or Tab closes it

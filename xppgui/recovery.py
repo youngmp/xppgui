@@ -1,8 +1,8 @@
 """
-A copy of the AUTO diagram, kept while XPP runs.
+A copy of the AUTO diagram, kept while XPPGUI runs.
 
 After every AUTO run the diagram is saved to a file in the user's state
-folder.  The file is deleted when XPP ends normally.  If XPP crashed or was
+folder.  The file is deleted when XPPGUI ends normally.  If it crashed or was
 killed it is still there, and the next window that opens the same model
 offers to restore it.
 """
@@ -90,14 +90,14 @@ def remove(path):
 
 
 def find(model):
-    """The newest copy left behind by an XPP that ended unexpectedly with
+    """The newest copy left behind by an XPPGUI that ended unexpectedly with
     this model: dict(path, points, time), or None."""
     found = []
     for path in glob.glob(os.path.join(folder(), _stem(model) + "-*.auto")):
         lock = QLockFile(path + ".lock")
         lock.setStaleLockTime(0)
         if not lock.tryLock(0):
-            continue                       # that XPP is still running
+            continue                       # that window is still open
         lock.unlock()
         try:
             with open(path + ".json", encoding="utf-8") as f:

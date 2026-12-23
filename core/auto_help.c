@@ -117,7 +117,7 @@ int ah_period(iap_type *iap, rap_type *rap, integer *ndxloc, doublereal *ups, do
   static int enabled = -1;
   int i, k, n = NODE;
   double tmin, scale;
-  if (enabled < 0) { const char *e = getenv("XPP_NOPERIODSTOP"); enabled = !(e && *e && *e != '0'); }
+  if (enabled < 0) { const char *e = getenv("XPPGUI_NOPERIODSTOP"); enabled = !(e && *e && *e != '0'); }
   if (iap->ntot <= 1 || hist_ibr != (int)iap->ibr) { nhist = 0; hist_ibr = (int)iap->ibr; }
   hist_range = fabs(rap->rl1 - rap->rl0);
   if (nhist >= caphist) {

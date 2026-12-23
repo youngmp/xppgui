@@ -19,9 +19,9 @@ title of each release and in Help › About XPPGUI.
 
 | Download | Contents |
 | --- | --- |
-| `XPP-macOS-universal.zip` | `XPP.app`, universal binary (arm64 + x86_64), macOS 11 or later |
-| `XPP-Windows-x64.zip` | folder `XPP` with `XPP.exe`, Windows 10 or later |
-| `XPP-Linux-x86_64.tar.xz` | `XPP/XPP`, glibc 2.28 or later |
+| `XPPGUI-macOS-universal.zip` | `XPPGUI.app`, universal binary (arm64 + x86_64), macOS 11 or later |
+| `XPPGUI-Windows-x64.zip` | folder `XPPGUI` with `XPPGUI.exe`, Windows 10 or later |
+| `XPPGUI-Linux-x86_64.tar.xz` | `XPPGUI/XPPGUI`, glibc 2.28 or later |
 
 ## Getting the apps
 
@@ -34,22 +34,22 @@ a release.
 
 ## Running
 
-**macOS:** unzip and move `XPP.app` to Applications. The app is not
+**macOS:** unzip and move `XPPGUI.app` to Applications. The app is not
 notarized by Apple, so the first launch needs one of these:
 
 - Control-click the app and choose **Open**.
 - If macOS says it "cannot be verified", go to System Settings ›
   Privacy & Security and choose **Open Anyway**.
-- From a terminal, run `xattr -dr com.apple.quarantine /Applications/XPP.app`.
+- From a terminal, run `xattr -dr com.apple.quarantine /Applications/XPPGUI.app`.
 
-You can double-click `.ode` files once XPP is set as their default app.
+You can double-click `.ode` files once XPPGUI is set as their default app.
 
-**Windows:** unzip anywhere and run `XPP\XPP.exe`. Keep the `runtime` folder
+**Windows:** unzip anywhere and run `XPPGUI\XPPGUI.exe`. Keep the `runtime` folder
 next to it. SmartScreen may ask once (More info › Run anyway).
 
 Both builds ask for an `.ode` file on start. Example models are bundled, and
 the open dialog starts in that folder. From a terminal you can run
-`XPP model.ode`, with XPP's usual command-line options. `-silent` runs without a
+`XPPGUI model.ode`, with XPP's usual command-line options. `-silent` runs without a
 window, as in XPP, and `-script file.xps` runs an XPP script.
 
 ## The interface
@@ -73,7 +73,7 @@ window, as in XPP, and `-script file.xps` runs an XPP script.
   (parser messages, equilibria and eigenvalues, AUTO's BR/PT/TY table,
   warnings), in order. It collapses to its header bar (click it, or
   Ctrl+\`), counts new lines while collapsed, and has Find, Follow, Copy,
-  Save and Clear. Started from a shell, XPP also still prints there.
+  Save and Clear. Started from a shell, XPPGUI also still prints there.
 - **AUTO window.** Its buttons press XPP's AUTO buttons. The diagram,
   stability circle and info line are XPP's drawings. Grab, clicks and arrow
   keys go to XPP. See [Help with AUTO](#help-with-auto) for what is added.
@@ -87,7 +87,7 @@ window, as in XPP, and `-script file.xps` runs an XPP script.
   editor, text viewer, torus chooser and so on open as windows drawn by
   XPP itself, with themed buttons. Input is delivered to XPP.
 
-Open another model with File › Open. It opens in a new XPP window, because
+Open another model with File › Open. It opens in a new XPPGUI window, because
 XPP keeps one model per process. A window can start at most three new ones
 within ten seconds.
 
@@ -108,14 +108,14 @@ These are not in the original XPPAUT:
   period keeps doubling while the parameter and the size of the orbit stand
   still. XPPAUT itself goes on to periods of 10⁹ and beyond, where the orbits mean
   nothing, until it fails with MX. The end is named as a SNIC or a probable
-  homoclinic orbit. Extend goes on regardless; `XPP_NOPERIODSTOP=1` switches
+  homoclinic orbit. Extend goes on regardless; `XPPGUI_NOPERIODSTOP=1` switches
   the stop off.
 - **Homoclinic orbits in two parameters.** At a homoclinic end, one button
   imports the orbit and its saddle and starts AUTO's homoclinic continuation.
 - **Special points** are listed beside the diagram. Click one to grab it.
 - **Undo run** removes the points of the last run. **Other way** repeats a
   run from its first point in the opposite direction.
-- **Nothing is lost in a crash.** The diagram is saved after every run. If XPP
+- **Nothing is lost in a crash.** The diagram is saved after every run. If XPPGUI
   ends unexpectedly, it offers to restore the diagram the next time you open
   the same model.
 - Each window has its own folder for AUTO's files (`fort.*`, `<model>.b`, `.d`,
@@ -153,7 +153,7 @@ xppgui/              the Qt (PySide6) interface
   panels.py          parameters / ICs / BCs / delays / equations / data / sliders
   autowin.py         AUTO window
   recovery.py        the copy of the AUTO diagram kept for after a crash
-  selftest.py        end-to-end check, run with XPP --selftest DIR
+  selftest.py        end-to-end check, run with XPPGUI --selftest DIR
 packaging/           launcher.c, build_bundle.py (assembles the apps)
 tools/harvest_menus.py   records XPP's menu tree into xppgui/menus.json
 tests/               sweep.py (every command, headless) and pytest wrappers
@@ -193,9 +193,9 @@ All three apps are cross-built on any machine with Python 3.10+:
 
 ```
 pip install ziglang==0.17.0 PySide6-Essentials==6.7.3
-python packaging/build_bundle.py --target macos     # dist/XPP-macOS-universal.zip
-python packaging/build_bundle.py --target windows   # dist/XPP-Windows-x64.zip
-python packaging/build_bundle.py --target linux     # dist/XPP-Linux-x86_64.tar.xz
+python packaging/build_bundle.py --target macos     # dist/XPPGUI-macOS-universal.zip
+python packaging/build_bundle.py --target windows   # dist/XPPGUI-Windows-x64.zip
+python packaging/build_bundle.py --target linux     # dist/XPPGUI-Linux-x86_64.tar.xz
 ```
 
 The build downloads a standalone CPython 3.12 (python-build-standalone) and
@@ -223,7 +223,7 @@ python -m pytest tests             # commands, AUTO, the window, example models
 ## Status
 
 - Tested here on Linux, from source and as the bundled app. The self-test
-  (`XPP --selftest`) passes 20/20 checks. The sweep runs all 185 menu commands
+  (`XPPGUI --selftest`) passes 20/20 checks. The sweep runs all 185 menu commands
   headless, and every one returns to XPP's main loop.
 - Integrating the 166 example models gives the same numbers, to all printed
   digits, as the original XPPAUT 8.5.2 in batch mode for 154 of them. XPP itself rejects
@@ -232,9 +232,9 @@ python -m pytest tests             # commands, AUTO, the window, example models
 - The self-test also passes 20/20 on GitHub's Windows, Apple Silicon and Intel
   Mac machines, without a visible window. The tests of the additions under
   "Help with AUTO" run on Linux only.
-- If anything goes wrong, XPP writes `xpp-crash.log` and shows a dialog.
-  The log is in `%LOCALAPPDATA%\XPP` on Windows, `~/Library/Logs/XPP` on
-  macOS and `~/.local/state/xpp` on Linux. If XPP stops while loading a
+- If anything goes wrong, XPPGUI writes `xppgui-crash.log` and shows a dialog.
+  The log is in `%LOCALAPPDATA%\XPPGUI` on Windows, `~/Library/Logs/XPPGUI` on
+  macOS and `~/.local/state/xppgui` on Linux. If XPPAUT stops while loading a
   model, its last messages are shown.
 - XPP's own buttonless windows (kinescope playback, the animator, array
   plots) work but keep XPP's drawing style.
