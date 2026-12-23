@@ -22,14 +22,14 @@ import json
 import os
 import subprocess
 import sys
+import time
 
-from PySide6.QtCore import QPoint, QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import (QAction, QCursor, QDesktopServices, QFont, QKeySequence,
-                           QShortcut)
+from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QAction, QCursor, QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QDialog, QDockWidget, QFileDialog,
                                QFrame, QHBoxLayout, QLabel, QListWidget,
-                               QListWidgetItem, QMainWindow, QMenu, QMessageBox,
-                               QSizePolicy, QStackedLayout, QTabWidget, QToolBar,
+                               QListWidgetItem, QMainWindow, QMessageBox,
+                               QSizePolicy, QTabWidget, QToolBar,
                                QToolButton, QVBoxLayout, QWidget)
 
 from . import core as X
@@ -130,8 +130,21 @@ class GenericWindow(QDialog):
             self.core.push_configure(self.win, *self._want)
 
     def closeEvent(self, ev):
+        # Let XPP close the window, so that it knows it is gone: only hiding
+        # it left XPP waiting for a click in it, or unable to show it again.
+        # XPP destroys the window and _window_gone() then hides this one.
+        if self.core.push_close(self.win):
+            ev.ignore()
+            return
+        # a message shown while XPP waits for the mouse: closing it cancels
+        if self.core.waiting_input:
+            self.core.push_key("Escape", self.main.ids.get("draw") or None)
         self.core.lib.xpp_set_mapped(self.win, 0)
         super().closeEvent(ev)
+
+    def reject(self):
+        """Esc: Qt's dialogs hide themselves, which XPP would not notice."""
+        self.close()
 
 
 class CommandPanel(QFrame):
@@ -219,6 +232,7 @@ class MainWindow(QMainWindow):
         self._return_to_main = False
         self._banner_win = None
         self._busy_since = None
+        self._closing = None       # when the user first closed the window
 
         self._build_central()
         self._build_docks()
@@ -242,9 +256,12 @@ class MainWindow(QMainWindow):
         self._timer.start()
 
         os.environ.setdefault("XPPHELP", X.data_path("help", "xpphelp.html") or "")
-        args = list(extra_args) + ([ode_path] if ode_path else [])
+        args = list(extra_args)
         if ode_path:
+            # XPP gets the bare name: it copies the name into short buffers,
+            # and the folder may have characters it cannot represent
             os.chdir(os.path.dirname(os.path.abspath(ode_path)) or ".")
+            args.append(os.path.basename(ode_path))
         self.core.capture_output()
         self.core.start(args)
         self.resize(1360, 860)
@@ -628,6 +645,9 @@ class MainWindow(QMainWindow):
             self._return_to_main = False
             self.core.push_key("Escape", self.ids.get("draw"))
         self._return_to_main = False
+        if self._closing is not None:
+            self._closing = None
+            self.close()
 
     def _set_busy(self, busy):
         for a in self._cmd_actions:
@@ -819,7 +839,6 @@ class MainWindow(QMainWindow):
     def open_path(self, path):
         """XPP keeps one model per process, so another model opens in a
         new XPP window (process)."""
-        import time
         now = time.monotonic()
         recent = [t for t in getattr(self, "_launches", []) if now - t < 10.0]
         if len(recent) >= 3:
@@ -852,8 +871,20 @@ class MainWindow(QMainWindow):
         super().keyPressEvent(ev)
 
     def closeEvent(self, ev):
-        if self.core.running:
-            self.send_keys(["f", "q"])
-            ev.ignore()
+        if not self.core.running:
+            super().closeEvent(ev)
             return
-        super().closeEvent(ev)
+        ev.ignore()
+        if self.core.idle_event.is_set():
+            self.send_keys(["f", "q"])
+        elif self._closing is None:
+            # XPP reads keys only as "stop" while it computes, so stop it
+            # first and quit when it is idle (see _on_idle)
+            self._closing = time.monotonic()
+            self.abort()
+            self.flash("Stopping the computation to quit…")
+        elif time.monotonic() - self._closing > 3:
+            self.abort()
+            if QMessageBox.question(self, "XPP", "XPP has not stopped yet. Quit anyway?\n\n"
+                                    "Results that were not saved are lost.") == QMessageBox.Yes:
+                os._exit(1)

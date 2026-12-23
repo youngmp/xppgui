@@ -3,6 +3,43 @@ import os
 import sys
 
 
+# XPP's command-line options that are followed by a value (upstream comline.c),
+# and those whose value is a file name
+VALUE_OPTIONS = {"-" + o for o in (
+    "setfile smallfont bigfont parfile outfile icfile forecolor backcolor backimage grads "
+    "width height mwcolor dwcolor bell internset uset rset include quiet logfile anifile "
+    "plotfmt dfdraw ncdraw readset with equil script D").split()}
+FILE_OPTIONS = {"-" + o for o in (
+    "setfile parfile outfile icfile backimage include logfile anifile readset script").split()}
+
+
+def split_args(argv):
+    """Split a command line into (models, options for XPP).  File names in
+    the options are made absolute, because XPP runs in the model's folder."""
+    models, options = [], []
+    args = iter(argv)
+    for a in args:
+        if not a.startswith("-"):
+            models.append(a)
+            continue
+        options.append(a)
+        if a in VALUE_OPTIONS:
+            value = next(args, None)
+            if value is not None:
+                options.append(os.path.abspath(value) if a in FILE_OPTIONS else value)
+    return models, options
+
+
+def run_batch(argv):
+    """XPP's own batch mode (-silent), without a window."""
+    from .core import Core
+    core = Core()
+    core.start(argv)
+    core.thread.join()
+    sys.stdout.flush()
+    return core.exit_code
+
+
 def _norm(path):
     try:
         return os.path.normcase(os.path.realpath(os.path.abspath(path)))
@@ -79,7 +116,9 @@ def _main(argv=None):
     if argv[:1] == ["--selftest"]:
         from .selftest import run
         return run(argv[1] if len(argv) > 1 else None)
-    from PySide6.QtCore import Qt, QEvent, QTimer, QEventLoop
+    if "-silent" in argv or "-version" in argv:
+        return run_batch(argv)
+    from PySide6.QtCore import QEvent, QTimer, QEventLoop
     from PySide6.QtWidgets import QApplication, QFileDialog
     from . import theme
     from .mainwindow import MainWindow
@@ -136,8 +175,8 @@ def _main(argv=None):
     app.setWindowIcon(theme.app_icon())
     app.setStyleSheet(theme.stylesheet())
 
-    ode = next((a for a in argv if not a.startswith("-")), None)
-    extra = [a for a in argv if a is not ode]
+    models, extra = split_args(argv)
+    ode = models[0] if models else None
     # a window opened from File > Open gets its model this way (see
     # MainWindow.open_path), not on the command line
     handed = os.environ.pop("XPP_OPEN_FILE", None)
@@ -146,7 +185,7 @@ def _main(argv=None):
         # nothing else on the command line is meant for XPP
         ode, extra = handed, []
     if isinstance(app, App):
-        for f in [ode] + [a for a in argv if not a.startswith("-")]:
+        for f in [ode] + models:
             if f:
                 app.started_with.add(_norm(f))
     if ode is None and isinstance(app, App):

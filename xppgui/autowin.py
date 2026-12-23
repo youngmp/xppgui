@@ -10,7 +10,6 @@ go to XPP, which is how Grab, point picking and the arrow-key traversal
 work.
 """
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QMainWindow,
                                QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 

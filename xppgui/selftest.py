@@ -18,7 +18,7 @@ def run(outdir=None):
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
     from . import theme
-    from .core import data_path, XOP_LINE
+    from .core import data_path
     from .mainwindow import MainWindow
 
     outdir = os.path.abspath(outdir or os.path.join(os.getcwd(), "xpp-selftest"))
@@ -40,7 +40,6 @@ def run(outdir=None):
     # scripted answers to XPP's questions
     ui = w.ui
     asked = []
-    o_popup, o_string, o_sbox = ui.popup, ui.string, ui.sbox
 
     def popup(q):
         asked.append(("popup", q.title.strip()))

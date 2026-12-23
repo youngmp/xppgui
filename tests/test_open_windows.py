@@ -48,4 +48,4 @@ def test_file_open_starts_one_window(tmp_path):
 
 def test_rapid_opens_are_capped(tmp_path):
     n, _ = run(tmp_path, "EMU_BURST")
-    assert n <= 4, "6 rapid opens started %d processes" % n
+    assert 2 <= n <= 4, "6 rapid opens started %d processes" % n

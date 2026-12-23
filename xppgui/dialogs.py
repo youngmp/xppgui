@@ -10,14 +10,14 @@ import os
 import re
 import threading
 
-from PySide6.QtCore import QObject, Qt, Signal, Slot, QTimer, QUrl
-from PySide6.QtGui import QCursor, QDesktopServices, QKeySequence, QAction
+from PySide6.QtCore import QObject, Qt, Signal, Slot
+from PySide6.QtGui import QCursor, QAction
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog,
                                QDialogButtonBox, QFileDialog, QFormLayout,
-                               QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QMenu, QMessageBox, QPushButton, QRadioButton,
+                               QHBoxLayout, QLabel, QLineEdit,
+                               QMenu, QMessageBox, QRadioButton,
                                QScrollArea, QVBoxLayout, QWidget, QButtonGroup,
-                               QWidgetAction, QCompleter)
+                               QWidgetAction)
 
 from . import core as X
 
@@ -442,7 +442,9 @@ class QtUI(X.HeadlessUI):
             return None
         path = self._gui(ask)
         if path:
-            q.value = path
+            # relative where possible: XPP has little room for file names
+            here = os.path.join(os.getcwd(), "")
+            q.value = path[len(here):] if path.startswith(here) else path
             q.result = 1
         else:
             q.result = 0
