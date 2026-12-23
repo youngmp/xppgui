@@ -209,6 +209,7 @@ def _main(argv=None):
             w.open_path(p)
     w.show()
     code = app.exec()
+    w.cleanup()
     os._exit(code)   # XPP's thread holds C state; leave without unwinding it
 
 

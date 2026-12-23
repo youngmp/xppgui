@@ -122,7 +122,7 @@ jobs:
           python core/build_core.py
           python tests/sweep.py
           pip install pytest
-          python -m pytest -q tests/test_open_windows.py
+          python -m pytest -q tests/test_open_windows.py tests/test_cases.py tests/test_gui.py tests/test_models.py
       - name: App self-test
         run: |
           tar xJf XPP-Linux-x86_64.tar.xz

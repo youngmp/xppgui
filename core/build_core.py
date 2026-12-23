@@ -34,6 +34,9 @@ UPSTREAM = os.path.join(ROOT, "upstream", "xppaut")
 BUILD = os.path.join(ROOT, "build", "core-src")
 OUTDIR = os.path.join(ROOT, "xppgui", "lib")
 
+# files in this folder that are compiled with the upstream sources
+OWN_SOURCES = ["nox11.c", "headless.c", "lock.c", "console.c", "auto_help.c"]
+
 # (file, function) whose definition is renamed to <function>__xpp_orig.
 # Of the pairs like new_string and new_string_x, only the second is replaced:
 # the first is a wrapper that records the answer for File > recOrd script.
@@ -57,6 +60,53 @@ RENAMES = [
 # Small fixes to upstream bugs that would take the whole application
 # down (XPP itself crashes the same way): (file, old text, new text).
 PATCHES = [
+    # --- AUTO; the ah_ functions are in auto_help.c ---
+    # labels from 10000 on wrote past the end of this buffer and crashed
+    ("auto_nox.c", "  char bob[5];\n", "  char bob[16];\n"),
+    # why did Newton's method fail?  Record its iterations
+    ("autlib1.c", " L1:\n  dsold = *rds;\n  rap->dsold = dsold;\n  dds = 1. / *rds;\n",
+     " L1:\n  dsold = *rds;\n  rap->dsold = dsold;\n  dds = 1. / *rds;\n  ah_try((int)iap->ntot, dsold);\n"),
+    ("autlib1.c", "    if (rdrlm <= epsl && rdumx <= epsu) {\n",
+     "    ah_iter(rdrlm, rdumx);\n    if (rdrlm <= epsl && rdumx <= epsu) {\n"),
+    ("autlib1.c", " L1:\n  dsold = *rds;\n  rap->dsold = dsold;\n  nitps = 0;\n",
+     " L1:\n  dsold = *rds;\n  rap->dsold = dsold;\n  nitps = 0;\n  ah_try((int)iap->ntot, dsold);\n"),
+    ("autlib1.c", "    if (done && rdumx < epsu) {\n",
+     "    ah_iter(rdrl, rdumx);\n    if (done && rdumx < epsu) {\n"),
+    ("autlib1.c", "  contae(iap, rap, &rds, rlcur, rlold, rldot, u, uold, \n",
+     "  ah_locate(1);\n  contae(iap, rap, &rds, rlcur, rlold, rldot, u, uold, \n"),
+    ("autlib1.c", "  contbv(iap, rap, par, icp, funi, &rds, rlcur, rlold, &\n",
+     "  ah_locate(1);\n  contbv(iap, rap, par, icp, funi, &rds, rlcur, rlold, &\n"),
+    # stop a branch of orbits whose period grows without bound
+    ("autlib1.c", "    loopflag = auto_loop_check((long)ibr, (long)ntot, nlc, lc);\n  }\n  /* here is another",
+     "    loopflag = auto_loop_check((long)ibr, (long)ntot, nlc, lc);\n"
+     "    if (ips == 2 && abs(isw) != 2 && ah_period(iap, rap, ndxloc, ups, par[icp[0]], par[10])) loopflag = 1;\n"
+     "  }\n  /* here is another"),
+    ("auto_nox.c", "    go_go_auto(); /*", "    xpp_run_auto(); /*"),
+    ("auto_nox.c", "if(classify_cycle_ends()>0", "if(!ah_quiet&&classify_cycle_ends()>0&&ah_end_found()"),
+    # start of a homoclinic run: the weight between two stored points was not
+    # divided by their distance, and times beyond the last point were not set
+    ("auto_nox.c", "      lam=ts-storage[0][i];\n",
+     "      lam=(ts-storage[0][i])/(storage[0][ip]-storage[0][i]);\n"),
+    ("auto_nox.c", "  ts=fmod(t*p+HOMO_SHIFT,p);\n",
+     "  ts=fmod(t*p+HOMO_SHIFT,p);\n  for(j=0;j<n;j++)u[j]=storage[j+1][storind-1];\n"),
+    ("auto_nox.c", "  int opn=NO_OPEN_3,cls=OVERWRITE;\n  int flag;\n  Auto.irs=0;\n",
+     "  int opn=NO_OPEN_3,cls=OVERWRITE;\n  int flag;\n"
+     "  if(!ah_homoclinic_fits()){respond_box(\"OK\",\"Too many variables for homoclinic (24) or heteroclinic (12) orbits\");return;}\n"
+     "  Auto.irs=0;\n"),
+    # a cut-off file was read for ever
+    ("diagram.c", "    fscanf(fp,\"%d %d %d %d %d %d %d %d %d %d %d %d\",\n"
+                  "\t   &calc,&ibr,&ntot,&itp,&lab,&index,&nfpar,\n\t   &icp1,&icp2,&icp3,&icp4,&flag2);",
+                  "    if(fscanf(fp,\"%d %d %d %d %d %d %d %d %d %d %d %d\",\n"
+                  "\t   &calc,&ibr,&ntot,&itp,&lab,&index,&nfpar,\n\t   &icp1,&icp2,&icp3,&icp4,&flag2)!=12){\n"
+                  "      plintf(\"The diagram file is incomplete\\n\");return flag?1:-1;}"),
+    # the first point is overwritten in place, also by two-parameter runs,
+    # whose points have more components
+    ("diagram.c", "  NBifs=1;\n  bifd=", "  NBifs=1;\n  bif_tail=NULL;\n  if(n<NAUTO)n=NAUTO;\n  bifd="),
+    # walk to the end of the diagram once, not for every new point
+    ("diagram.c", "void start_diagram(n)\n",
+     "static DIAGRAM *bif_tail=NULL;\nvoid ah_diagram_changed(void){bif_tail=NULL;}\n\nvoid start_diagram(n)\n"),
+    ("diagram.c", " d=bifd;\n while(d->next != NULL){\n   d=(d->next);\n }\n d->next=(DIAGRAM *)malloc(sizeof(DIAGRAM));\n dnew=d->next;\n",
+     " d=bif_tail?bif_tail:bifd;\n while(d->next != NULL){\n   d=(d->next);\n }\n d->next=(DIAGRAM *)malloc(sizeof(DIAGRAM));\n dnew=d->next;\n bif_tail=dnew;\n"),
     # scripts pause by waiting on the X connection, which does not exist here
     ("pop_list.c", "          FD_ZERO(&rd);\n          FD_SET(ConnectionNumber(display),&rd);\n"
                    "          tv.tv_sec=ms/1000;\n          tv.tv_usec=(ms%1000)*1000;\n"
@@ -90,6 +140,21 @@ PATCHES = [
 # continuing from a labelled point (periodic orbits from a Hopf point, ...)
 # crashes.  "b" is a no-op on macOS and Linux.  Every occurrence is replaced.
 REPLACE_ALL = [
+    # a step size that is not a number was retried for ever
+    ("autlib1.c", "if (fabs(*rds) < dsmin)", "if (!(fabs(*rds) >= dsmin))"),
+    # Esc or ABORT also ends the trials of xpp_auto_diagnose()
+    ("auto_x11.c", "*iflag=1;", "*iflag=1;ah_user_stop=1;"),
+    # an error inside AUTO ends the run, not the program
+    ("autlib1.c", "exit(0);", "ah_stop();"),
+    ("autlib1.c", "exit(1);", "ah_stop();"),
+    ("autlib2.c", "exit(0);", "ah_stop();"),
+    ("autlib4.c", "exit(0);", "ah_stop();"),
+    ("autlib1.c", "  istop = iap->istop;\n  if (istop == 1) {\n    *q = 0.;\n",
+     "  istop = iap->istop;\n  if (istop != 1) ah_locate(0);\n  if (istop == 1) {\n    *q = 0.;\n"),
+    # keep the numbers in the solution file apart when they need 5 digits
+    ("autlib1.c", 'fprintf(fp8,"%5ld"', 'fprintf(fp8," %4ld"'),
+    # the folder of AUTO's files (each window has its own)
+    ("auto_nox.c", 'char* HOME = getenv("HOME");', 'char* HOME = ah_auto_dir();'),
     ("gogoauto.c", 'fopen(fort7,"w")', 'fopen(fort7,"wb")'),
     ("gogoauto.c", 'fopen(fort9,"w")', 'fopen(fort9,"wb")'),
     ("autlib1.c", 'fopen(fort8,"w")', 'fopen(fort8,"wb")'),
@@ -189,7 +254,7 @@ def prepare_sources():
         if old not in text:
             sys.exit("build_core: replacement in %s no longer applies: %s" % (fn, old))
         open(p, "w", encoding="latin-1").write(text.replace(old, new))
-    for fn in ("nox11.c", "headless.c", "lock.c", "console.c", "xpp_host.h", "xpp_force.h"):
+    for fn in OWN_SOURCES + ["xpp_host.h", "xpp_force.h"]:
         shutil.copy(os.path.join(HERE, fn), BUILD)
 
 
@@ -210,7 +275,7 @@ def main():
     cc = shlex.split(a.cc) if a.cc else (["clang"] if target.startswith("macos") else ["gcc"])
 
     prepare_sources()
-    srcs = upstream_sources() + ["nox11.c", "headless.c", "lock.c", "console.c"]
+    srcs = upstream_sources() + OWN_SOURCES
 
     major, minor = upstream_version()
     cflags = ["-DMYSTR1=" + major, "-DMYSTR2=" + minor, "-std=gnu99", "-w", "-fcommon", "-O0" if a.debug else "-O2", "-g" if (a.debug or a.symbols) else "-g0",
@@ -232,7 +297,7 @@ def main():
     else:
         libname = "libxppcore.so"
         cflags += ["-fPIC", "-DHAVEDLL", "-pthread"]
-        ldflags += ["-shared", "-pthread"]
+        ldflags += ["-shared", "-pthread", "-Wl,--no-undefined"]
     libs = ["-lm"] + (["-ldl"] if target == "linux" else [])
 
     objdir = os.path.join(BUILD, "obj")

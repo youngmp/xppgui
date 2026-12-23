@@ -215,6 +215,7 @@ def run(outdir=None):
             for name, ok in results:
                 f.write("%-34s %s\n" % (name, "ok" if ok else "FAIL"))
             f.write(summary + "\n")
+        w.cleanup()
         os._exit(fails)
 
     import threading

@@ -71,6 +71,18 @@ class Req(C.Structure):
                 ("result", C.c_int)]
 
 
+class AutoLabel(C.Structure):
+    """xpp_auto_label in core/auto_help.c"""
+    _fields_ = [("branch", C.c_int), ("point", C.c_int), ("type", C.c_int), ("label", C.c_int),
+                ("stable", C.c_int), ("par", C.c_double), ("par2", C.c_double),
+                ("per", C.c_double), ("value", C.c_double)]
+
+
+# point types of AUTO, as XPP names them
+AUTO_TYPES = {1: "BP", 2: "LP", 3: "HB", 5: "LP", 6: "BP", 7: "PD", 8: "TR", 9: "EP",
+              -4: "UZ", -9: "MX"}
+AUTO_MX, AUTO_PERIOD, AUTO_STOPPED = 1, 2, 3        # outcomes of a run
+
 HOSTFN = C.CFUNCTYPE(C.c_int, C.POINTER(Req))
 
 
@@ -240,6 +252,13 @@ class Core:
         L.xpp_browser_colname.restype = C.c_char_p
         L.xpp_browser_column.argtypes = [C.c_int, C.c_int, C.c_int, C.POINTER(C.c_double)]
         L.xpp_name_list.argtypes = [C.c_int, C.c_int, C.POINTER(C.c_char_p)]
+        L.xpp_auto_set_dir.argtypes = [C.c_char_p]
+        L.xpp_auto_outcome.argtypes = [C.POINTER(C.c_int)] * 2 + [C.POINTER(C.c_char_p)] * 2
+        L.xpp_auto_parname.restype = C.c_char_p
+        L.xpp_auto_diagnose.argtypes = [C.c_char_p, C.c_int]
+        L.xpp_auto_save.argtypes = [C.c_char_p]
+        L.xpp_auto_load.argtypes = [C.c_char_p]
+        L.xpp_auto_labels.argtypes = [C.POINTER(AutoLabel), C.c_int]
         L.xpp_set_screen_size(*screen)
         self._hostfn = HOSTFN(self._host)
         L.xpp_set_host(self._hostfn)
@@ -607,6 +626,36 @@ class Core:
         for i in range(self.lib.xpp_name_list_n(k)):
             if self.lib.xpp_name_list(k, i, C.byref(nm)):
                 out.append(_dec(nm.value))
+        return out
+
+    # AUTO (core/auto_help.c)
+    def auto_state(self):
+        """What the AUTO window shows besides XPP's drawings."""
+        L = self.lib
+        serial, infinite, text, end = C.c_int(), C.c_int(), C.c_char_p(), C.c_char_p()
+        kind = L.xpp_auto_outcome(C.byref(serial), C.byref(infinite), C.byref(text), C.byref(end))
+        n = L.xpp_auto_labels(None, 0)
+        buf = (AutoLabel * max(n, 1))()
+        L.xpp_auto_labels(buf, n)
+        return dict(serial=serial.value, points=L.xpp_auto_points(), kind=kind,
+                    infinite=bool(infinite.value), text=_dec(text.value), end=_dec(end.value),
+                    can_undo=bool(L.xpp_auto_can_undo()),
+                    can_reverse=bool(L.xpp_auto_can_reverse()), main=L.xpp_auto_mainpar(),
+                    pars=[_dec(L.xpp_auto_parname(i)) for i in range(L.xpp_auto_npar())],
+                    labels=[(b.branch, b.point, AUTO_TYPES.get(b.type, ""), b.label, bool(b.stable),
+                             b.par, b.par2, b.per, b.value) for b in buf[:n]])
+
+    def auto_diagnose(self):
+        """Try the remedies for the MX point that ended the last run:
+        [(number, steps, verdict, parameter reached, description)] or None.
+        Verdicts: 0 failed again, 1 got past, 2 hardly moved, 3 went back."""
+        buf = C.create_string_buffer(8192)
+        if self.lib.xpp_auto_diagnose(buf, len(buf)) < 0:
+            return None
+        out = []
+        for line in _dec(buf.value).splitlines():
+            k, steps, verdict, par, what = line.split("\t")
+            out.append((int(k), int(steps), int(verdict), float(par), what))
         return out
 
     def file_name(self):

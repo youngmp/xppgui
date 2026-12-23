@@ -1,6 +1,6 @@
 # XPP — a native interface for XPPAUT
 
-XPPAUT 8 [10.1137/1.9780898718195] with its X11 windows replaced by a native Qt
+XPPAUT 8.5 [10.1137/1.9780898718195] with its X11 windows replaced by a native Qt
 interface, packaged as a standalone app for macOS (universal: Apple Silicon
 and Intel) and Windows (x64). No X server, XQuartz or Xming is needed.
 
@@ -45,7 +45,8 @@ next to it. SmartScreen may ask once (More info › Run anyway).
 
 Both builds ask for an `.ode` file on start. Example models are bundled, and
 the open dialog starts in that folder. From a terminal you can run
-`XPP model.ode`, with XPP's usual command-line options.
+`XPP model.ode`, with XPP's usual command-line options. `-silent` runs without a
+window, as in XPP, and `-script file.xps` runs an XPP script.
 
 ## The interface
 
@@ -71,7 +72,7 @@ the open dialog starts in that folder. From a terminal you can run
   Save and Clear. Started from a shell, XPP also still prints there.
 - **AUTO window.** Its buttons press XPP's AUTO buttons. The diagram,
   stability circle and info line are XPP's drawings. Grab, clicks and arrow
-  keys go to XPP.
+  keys go to XPP. See [Help with AUTO](#help-with-auto) for what is added.
 - **Dialogs.** XPP's pop-up menus, prompts, forms (Range integrate, AUTO
   numerics, …), yes/no boxes and file selector become native dialogs.
   Keys work as in XPP: in a form, Enter moves to the next field and Tab
@@ -86,11 +87,45 @@ Open another model with File › Open. It opens in a new XPP window, because
 XPP keeps one model per process. A window can start at most three new ones
 within ten seconds.
 
+## Help with AUTO
+
+These are not in the original XPPAUT:
+
+- **Why did it stop at MX?** A note under the diagram explains each MX (no
+  convergence) in terms of the step that failed: which tolerance was missed
+  and by how much, or that the equations gave a value that is not a number,
+  or that the starting point is not accurate enough.
+- **What helps?** This button tries several numerics settings from the MX
+  point (Ntst, Dsmin, tolerances, Newton iterations), each for a short run
+  that is then removed. It lists which ones really get past the point. Turning
+  round and going back along the branch does not count. *Use and go on*
+  continues with the one you choose.
+- **Orbits of infinite period.** A branch of periodic orbits stops once its
+  period keeps doubling while the parameter and the size of the orbit stand
+  still. XPPAUT itself goes on to periods of 10⁹ and beyond, where the orbits mean
+  nothing, until it fails with MX. The end is named as a SNIC or a probable
+  homoclinic orbit. Extend goes on regardless; `XPP_NOPERIODSTOP=1` switches
+  the stop off.
+- **Homoclinic orbits in two parameters.** At a homoclinic end, one button
+  imports the orbit and its saddle and starts AUTO's homoclinic continuation.
+- **Special points** are listed beside the diagram. Click one to grab it.
+- **Undo run** removes the points of the last run. **Other way** repeats a
+  run from its first point in the opposite direction.
+- **Nothing is lost in a crash.** The diagram is saved after every run. If XPP
+  ends unexpectedly, it offers to restore the diagram the next time you open
+  the same model.
+- Each window has its own folder for AUTO's files (`fort.*`, `<model>.b`, `.d`,
+  `.s`), so several windows can run AUTO at once. The folder is deleted when
+  you quit. Use File › Save diagram to keep a diagram.
+
+AUTO does not use XPP's integration method. Changing it (Numerics › Method)
+cannot cure an MX, except by giving a more accurate orbit to start from.
+
 ## How it works
 
 ```
 upstream/xppaut/     unmodified XPPAUT source (github.com/Ermentrout/xppaut)
-core/nox11.c         the ~70 Xlib calls XPP makes, implemented in-process:
+core/nox11.c         the ~85 Xlib calls XPP makes, implemented in-process:
                      windows, GCs and fonts are table entries; drawing calls
                      become per-window display lists; XOR drawing toggles an
                      overlay; events come from a queue the GUI fills; XGetImage
@@ -100,6 +135,8 @@ core/headless.c      XPP's dialog primitives (pop_up_list, new_string,
                      do_choice_box, file_selector, message_box) as requests to
                      the GUI; type-ahead keys answer them first, as in XPP;
                      plus read/write access to XPP's state for the panels
+core/auto_help.c     the help with AUTO: MX reports and trials, the stop at
+                     infinite period, homoclinic start, undo, save and load
 core/console.c       redirects XPP's stdout/stderr into a pipe the console reads
 core/build_core.py   copies upstream, renames the replaced definitions,
                      applies a few crash fixes (below), builds libxppcore
@@ -111,28 +148,38 @@ xppgui/              the Qt (PySide6) interface
   dialogs.py         native dialogs for XPP's questions
   panels.py          parameters / ICs / BCs / delays / equations / data / sliders
   autowin.py         AUTO window
+  recovery.py        the copy of the AUTO diagram kept for after a crash
   selftest.py        end-to-end check, run with XPP --selftest DIR
 packaging/           launcher.c, build_bundle.py (assembles the apps)
 tools/harvest_menus.py   records XPP's menu tree into xppgui/menus.json
 tests/               sweep.py (every command, headless) and pytest wrappers
 ```
 
-XPP's menu handlers, integrators, AUTO, nullclines, the browser and every
-other command run unmodified. Only the code that drew X windows and read X
-events is replaced. That is why the commands behave as before.
+XPP's menu handlers, integrators, nullclines, the browser and every other
+command run unmodified. The code that drew X windows and read X events is
+replaced, and AUTO has the additions above and the fixes below. AUTO's own
+numerics are unchanged.
 
 ## Fixes to XPPAUT
 
 `core/build_core.py` applies these to the copied sources (upstream stays
 untouched):
 
-- **AUTO restarts on Windows.** XPP never closed `fort.8` before renaming
-  it to `<model>.s`, and Windows can't rename an open file. AUTO also
-  finds restart labels by seeking backwards byte by byte, which Windows'
-  text-mode line endings break. Together, continuing from a labelled point
-  crashed, for example periodic orbits from a Hopf point. Now `fort.8` is
-  closed first, renames replace existing files, AUTO's scratch files are
-  opened in binary mode, and file copies check that the file opened.
+- **AUTO crashed at label 10000.** The label was written into a buffer with
+  room for four digits. Labels go on counting from run to run, so long
+  sessions got there. Restarting from such a label failed too, because the
+  numbers in AUTO's solution file ran together.
+- **AUTO errors ended the program**, for example Ncol above 7. Now they end
+  the run and the diagram stays.
+- **AUTO froze** when a step size became NaN: it retried for ever, and Esc had
+  no effect.
+- **Start of homoclinic runs.** The starting orbit was interpolated with the
+  wrong weights.
+- **Loading a cut-off diagram file** never ended.
+- **Long diagrams** took quadratic time to build.
+- **AUTO on Windows.** Its scratch files are opened in binary mode, because it
+  finds restart labels by seeking backwards byte by byte. File copies check
+  that the file opened.
 - **Curve fitting.** Numerics › stocHast › fIt data with an empty column or
   variable list crashed.
 
@@ -166,16 +213,20 @@ To run from source on any OS:
 ```
 python core/build_core.py          # needs a C compiler (gcc, clang, or zig)
 python -m xppgui model.ode
-python -m pytest tests             # command sweep + GUI self-test
+python -m pytest tests             # commands, AUTO, the window, example models
 ```
 
 ## Status
 
 - Tested here on Linux, from source and as the bundled app. The self-test
-  (`XPP --selftest`) passes 16/16 checks: integrate, nullclines,
-  equilibria, forms, prompts, sliders, data browser, an AUTO
-  continuation and the console. The sweep runs all 175 menu commands headless and every one
-  returns to XPP's main loop.
+  (`XPP --selftest`) passes 20/20 checks. The sweep runs all 185 menu commands
+  headless, and every one returns to XPP's main loop.
+- Integrating the 166 example models gives the same numbers, to all printed
+  digits, as the original XPPAUT 8.5.2 in batch mode for 154 of them. XPP itself rejects
+  8, and 4 are not comparable: batch mode does a range run or leaves out the
+  time column.
+- XPPAUT 8.5 has so far been compiled for Windows and macOS but not run there.
+  The next two points are about the version with XPPAUT 8.0.
 - The Windows app was run under Wine 9.21 on a virtual display: started
   the way a double-click starts it (no console), the file dialog, a path
   with spaces, and the full self-test (16/16). It has not yet been run on

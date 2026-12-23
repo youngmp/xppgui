@@ -21,7 +21,9 @@ shortcuts (I G, N N, W F, ...) work as they always did.
 import json
 import os
 import subprocess
+import shutil
 import sys
+import tempfile
 import time
 
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
@@ -38,6 +40,7 @@ from .autowin import AutoWindow
 from .dialogs import QtUI, clean_label, key_label, _MenuRow
 from .panels import (BC, DELAY, IC, PAR, BoxPanel, DataPanel, EquationsPanel,
                      ConsolePanel, SliderPanel)
+from .recovery import Recovery, find as find_recovery, remove as remove_recovery
 from .render import XCanvas
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -262,6 +265,11 @@ class MainWindow(QMainWindow):
             # and the folder may have characters it cannot represent
             os.chdir(os.path.dirname(os.path.abspath(ode_path)) or ".")
             args.append(os.path.basename(ode_path))
+        # AUTO's files (fort.*, <model>.b/.d/.s): in $HOME, as XPP does it, two
+        # windows would overwrite each other's
+        self.auto_dir = tempfile.mkdtemp(prefix="xpp-auto-")
+        self.core.lib.xpp_auto_set_dir(X.path_bytes(self.auto_dir))
+        self.recovery = Recovery(self.core, ode_path) if ode_path else None
         self.core.capture_output()
         self.core.start(args)
         self.resize(1360, 860)
@@ -607,6 +615,9 @@ class MainWindow(QMainWindow):
             b.update(names=names, data=data, serial=c.dirty())
             snap["browser"] = b
         snap["auto"] = {p: c.window("auto." + p) for p in AUTO_PARTS}
+        snap["auto_state"] = state = c.auto_state()
+        if self.recovery:
+            self.recovery.save((state["serial"], state["points"]), state["points"])
         return snap
 
     # ---- events from XPP ------------------------------------------------
@@ -633,7 +644,11 @@ class MainWindow(QMainWindow):
         self.panels["eq"].update_from(snap)
         self.panels["data"].update_from(snap)
         self.sliders.update_from(snap)
+        if self.auto_win:
+            self.auto_win.update_from(snap["auto_state"])
         self._set_busy(False)
+        if first:
+            QTimer.singleShot(0, self._offer_recovery)
         # keep XPP's graphics window the size of the canvas (XPP lays out
         # its window from the main window's size, so this may take a
         # second round)
@@ -765,6 +780,37 @@ class MainWindow(QMainWindow):
             mb.exec()
         QApplication.instance().quit()
 
+    def _offer_recovery(self):
+        """After a crash: the AUTO diagram of the last session."""
+        old = find_recovery(self.ode_path) if self.ode_path else None
+        if not old:
+            return
+        mb = QMessageBox(QMessageBox.Question, "XPP", "XPP ended unexpectedly the last time it had "
+                         "%s open.\n\nRestore its AUTO diagram (%d points, saved %s)?"
+                         % (self.model_name, old["points"], time.ctime(old["time"])), parent=self)
+        restore = mb.addButton("Restore", QMessageBox.AcceptRole)
+        discard = mb.addButton("Discard", QMessageBox.DestructiveRole)
+        mb.addButton("Later", QMessageBox.RejectRole)
+        mb.exec()
+        if mb.clickedButton() is discard:
+            remove_recovery(old["path"])
+        elif mb.clickedButton() is restore:
+            self.send_keys(["f", "a"])
+
+            def load():
+                if self.core.lib.xpp_auto_load(X.path_bytes(old["path"])):
+                    remove_recovery(old["path"])
+                    self.flash_signal.emit("AUTO diagram restored")
+                else:
+                    self.flash_signal.emit("The saved AUTO diagram could not be read")
+            self.core.run(load)
+
+    def cleanup(self):
+        """Delete temporary files.  Call when the program ends normally."""
+        if self.recovery:
+            self.recovery.close()
+        shutil.rmtree(self.auto_dir, ignore_errors=True)
+
     def show_auto(self):
         a = {p: self.core.window("auto." + p) for p in AUTO_PARTS}
         if not a.get("base"):
@@ -773,6 +819,8 @@ class MainWindow(QMainWindow):
         if self.auto_win is None:
             self.auto_win = AutoWindow(self)
         self.auto_win.bind(a)
+        if "auto_state" in self.snapshot:
+            self.auto_win.update_from(self.snapshot["auto_state"])
         self.auto_win.show()
         self.auto_win.raise_()
 
@@ -887,4 +935,5 @@ class MainWindow(QMainWindow):
             self.abort()
             if QMessageBox.question(self, "XPP", "XPP has not stopped yet. Quit anyway?\n\n"
                                     "Results that were not saved are lost.") == QMessageBox.Yes:
+                self.cleanup()
                 os._exit(1)

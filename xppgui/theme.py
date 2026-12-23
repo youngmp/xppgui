@@ -84,6 +84,7 @@ def stylesheet():
     QLabel#sliderValue {{ font-family: monospace; color: {accent}; }}
     QFrame#sliderRow {{ background: {panel}; border: 1px solid {border}; border-radius: 6px; }}
     QFrame#plotFrame {{ background: {panel}; border: 1px solid {border}; border-radius: 8px; }}
+    QFrame#autoNotice {{ background: {panel}; border: 1px solid {accent}; border-radius: 6px; }}
     QLabel#banner {{ background: {accent}; color: white; border-radius: 6px; padding: 6px 12px;
                     font-weight: 600; }}
     QLabel#infoLine {{ color: {subtle}; font-family: monospace; padding: 2px 4px; }}
