@@ -14,6 +14,7 @@
 #include "browse.h"
 #include "derived.h"
 #include "gear.h"
+#include "alleq.h"
 #include "ggets.h"
 #include "graf_par.h"
 #include "graphics.h"
@@ -38,7 +39,7 @@
 #include "my_svg.h"
 #include "numerics.h"
 #include "volterra2.h"
-#include <stdlib.h> 
+#include "stdfix.h" 
 #include "calc.h"
 #include "aniparse.h"
 #include "pop_list.h"
@@ -78,6 +79,22 @@ NOTE: except for the structure MyGraph, it is "x-free" so it
 extern GRAPH *MyGraph;
 #include "menudrive.h"
 #include "arrayplot.h"
+
+#include <time.h>
+/* true if at least ~20 ms of wall-clock time has passed since the last
+   time it returned true */
+static int xpp_poll_due(void)
+{
+  static struct timespec last={0,0};
+  struct timespec now;
+  double dt;
+  clock_gettime(CLOCK_MONOTONIC,&now);
+  dt=(now.tv_sec-last.tv_sec)+1e-9*(now.tv_nsec-last.tv_nsec);
+  if(dt<0.02)return 0;
+  last=now;
+  return 1;
+}
+
 #define MSWTCH(u,v) memcpy((void *)(u),(void *)(v),xpv.node*sizeof(double))
 
 #define READEM 1
@@ -115,12 +132,13 @@ extern int queryics;
 extern int aplot_range;
 extern int Nintern_2_use;
 extern int AdjRange;
-
+extern int BatchEquil;
 extern Window draw_win;
 extern char this_internset[XPP_MAX_NAME];
 
 int MakePlotFlag=0;
 
+int OnTheFly=1;
 extern FILE *svgfile;
 
 extern OptionsSet notAlreadySet;
@@ -218,8 +236,14 @@ typedef struct {
 extern INTERN_SET intern_set[MAX_INTERN_SET];
 extern int Nintern_set;
 
+void redraw_dfield();
+void create_new_cline();
+void data_get_mybrowser();
+void save_batch_shoot();
 
 int (*solver)();
+
+int periodic_ic_prepare(void);   /* periodic_ic.c */
 
 void init_ar_ic()
 {
@@ -228,7 +252,7 @@ void init_ar_ic()
     ar_ic[i].index0=-1;
     ar_ic[i].formula[0]=0;
     ar_ic[i].n=0;
-    ar_ic[i].var[i]=0;
+    ar_ic[i].var[0]=0;
     ar_ic[i].type=0;
   }
 }
@@ -720,6 +744,7 @@ double *x;
       sprintf(bob,"%s=%.16g",eq_range.item,temp);
       bottom_msg(2,bob);
       evaluate_derived();
+      /*  I think  */ redo_all_fun_tables(); 
       if(mc) {
 	do_monte_carlo_search(0,0,1);
       }
@@ -967,6 +992,72 @@ MyGraph->color[0]=color;
 }
 
 
+void silent_equilibria()
+{
+  double x[MAXODE],er[MAXODE],em[MAXODE];
+  int ierr,i;
+  FILE *fp;
+  if(BatchEquil<0)return;
+  for(i=0;i<NODE;i++)
+    x[i]=last_ic[i];
+   
+  do_sing_info(x,NEWT_ERR,EVEC_ERR,BOUND,EVEC_ITER,NODE,er,em,&ierr);
+  if(ierr==0){
+    fp=fopen("equil.dat","w");
+    for(i=0;i<NODE;i++)
+      fprintf(fp,"%g %g %g\n",x[i],er[i],em[i]);
+    fclose(fp);
+    if(BatchEquil==1)
+      save_batch_shoot();
+  }
+      
+}
+  
+/* Sing pts, (A)ll: every equilibrium of a two variable flow in the plot
+   window, with the manifolds you ask for.  The stable manifolds (the
+   separatrices of saddles) are optional because there can be a lot of them. */
+/* The fields of a form take what is typed after what is already there, so a field holding 1 in which you
+   type 0 reads "10".  The last character typed is the answer: 1 y t mean yes, 0 n f mean no. */
+static int yesno_field(char *s)
+{
+  int n=strlen(s);
+  while(n>0&&(s[n-1]==' '||s[n-1]=='\t'))n--;
+  if(n==0)return 0;
+  switch(s[n-1]){
+  case '1': case 'y': case 'Y': case 't': case 'T': return 1;
+  case '0': case 'n': case 'N': case 'f': case 'F': return 0;
+  }
+  return atoi(s)!=0;
+}
+
+void do_all_equilibria(void)
+{
+  static char *n[]={"Unst mfld (1/0)","Stb mfld (1/0)","Strong stb (1/0)","Strong unst (1/0)"};
+  char values[4][MAX_LEN_SBOX];
+  char msg[280],*why="";
+  int status,count,ns,nsd,nu;
+  extern int AllEqUnstable,AllEqStable,AllEqStrong,AllEqStrongU;
+  sprintf(values[0],"%d",AllEqUnstable);
+  sprintf(values[1],"%d",AllEqStable);
+  sprintf(values[2],"%d",AllEqStrong);
+  sprintf(values[3],"%d",AllEqStrongU);
+  status=do_string_box(4,4,1,"All equilibria",n,values,30);
+  if(status==0)return;
+  AllEqUnstable=yesno_field(values[0]);
+  AllEqStable=yesno_field(values[1]);
+  AllEqStrong=yesno_field(values[2]);
+  AllEqStrongU=yesno_field(values[3]);
+  count=all_equilibria_2d(AllEqUnstable,AllEqStable,AllEqStrong,AllEqStrongU,&ns,&nsd,&nu,&why);
+  if(count<0){
+    err_msg(why);
+    return;
+  }
+  sprintf(msg,"%d equilibria: %d stable, %d saddle, %d unstable  (manifolds drawn: unstable %s, stable %s, strong stable %s, strong unstable %s)",
+	  count,ns,nsd,nu,AllEqUnstable?"yes":"no",AllEqStable?"yes":"no",AllEqStrong?"yes":"no",AllEqStrongU?"yes":"no");
+  bottom_msg(2,msg);
+  plintf("%s\n",msg);   /* the status line is easily overwritten by menu hints */
+}
+
 void find_equilib_com(int com)
 {
  int ierr;
@@ -1012,6 +1103,9 @@ void find_equilib_com(int com)
         KillMessageBox();
 	 break;
  case 3: monte_carlo();
+         return;
+ case 4: do_all_equilibria();
+         TRANS=oldtrans;
          return;
  case 0:
  default:
@@ -1235,6 +1329,14 @@ void do_init_data(int com)
   if(com==M_ID){      /* dont want to wipe out everything! */
     get_new_guesses();
     return;
+  }
+
+  if(com==M_IP){      /* (P)eriodic needs the stored trajectory, so it comes before the data are cleared */
+    if(periodic_ic_prepare()==0){
+      MyStart=oldstart;
+      return;
+    }
+    com=M_IG;         /* new initial data and total are in place: go on as for (G)o */
   }
 
  data_back();
@@ -1470,9 +1572,10 @@ void usual_integrate_stuff(x)
   ping();
   INFLAG=1;
   refresh_browser(storind);
-
+  if(Xup){
  auto_freeze_it();
   redraw_ics();
+  }
 }
 /*  form_ic  --  u_i(0) = F(i)  where  "i" is represented by "t"
     or  
@@ -1902,7 +2005,7 @@ if(Xup) cwidth=get_command_width();
  }
  if(dt<0.0)tscal=-tend;
  if(tscal==0.0)tscal=1.0;
- stor_delay(x);
+ stor_delay(x,*t);
 
  while(1)
  {
@@ -1922,7 +2025,7 @@ if(Xup) cwidth=get_command_width();
 	       gear(nodes,t,tout,xpv.x,HMIN,HMAX,TOLER,2,error,&kflag,start,WORK,IWORK); 
 	       
 	       MSWTCH(x,xpv.x);
-	       stor_delay(x);
+	       stor_delay(x,*t);
 	       if(DelayErr){
 		 DelayErr=0;
 		 LastTime=*t;
@@ -1962,7 +2065,7 @@ if(Xup) cwidth=get_command_width();
 	     MSWTCH(xpv.x,x);
 	     cvode(start,xpv.x,t,nodes,tout,&kflag,&TOLER,&ATOLER);
 	     MSWTCH(x,xpv.x);
-	     stor_delay(x);
+	     stor_delay(x,*t);
 	       if(DelayErr){
 		 DelayErr=0;
 		 err_dae();
@@ -1995,7 +2098,7 @@ if(Xup) cwidth=get_command_width();
 	     MSWTCH(xpv.x,x);
 	     dp(start,xpv.x,t,nodes,tout,&TOLER,&ATOLER,METHOD-DP5,&kflag);
 	     MSWTCH(x,xpv.x);
-	     stor_delay(x);
+	     stor_delay(x,*t);
 	       if(DelayErr){
 		 DelayErr=0;
 		 err_dae();
@@ -2025,7 +2128,7 @@ if(Xup) cwidth=get_command_width();
 	     MSWTCH(xpv.x,x);
 	     rb23(xpv.x,t,tout,start,nodes,WORK,&kflag);
 	     MSWTCH(x,xpv.x);
-              stor_delay(x);
+              stor_delay(x,*t);
 	       if(DelayErr){
 		 DelayErr=0;
 		 err_dae();
@@ -2057,7 +2160,7 @@ if(Xup) cwidth=get_command_width();
 	     adaptive(xpv.x,nodes,t,tout,TOLER,&hguess,
 		      HMIN,WORK,&kflag,NEWT_ERR,METHOD,start);
 	     MSWTCH(x,xpv.x);
-	     stor_delay(x);
+	     stor_delay(x,*t);
 	       if(DelayErr){
 		 DelayErr=0;
 		 err_dae();
@@ -2218,15 +2321,15 @@ if(Xup) cwidth=get_command_width();
            }
 	                
         /*   This is where the progresser goes   */
-	if(Xup){   plot_command(nit,icount,cwidth);
-	   esc=my_abort();
-	
-       
+	   if(Xup&&(icount==0||xpp_poll_due())){
+	     /* progress bar + check for Esc / expose events.  XPending()
+	        flushes the X connection, so doing this at every output point
+	        costs a system call each time; poll about 50 times a second. */
+	     plot_command(nit,icount,cwidth); 
+	     esc=my_abort();
            {
-            
              if(esc==ESCAPE) break;
 	     if(esc=='/'){rval=1;ENDSING=1;break;}
-	    
            }
 	}        
 	if(STOP_FLAG==1){STOP_FLAG=0;break;}
@@ -2348,9 +2451,9 @@ poi:    for(i=0;i<NEQ;i++)oldx[i]=x[i];
    oldperiod=*t;
  }
      
-          if(!(fabs(*t)<TRANS)&&Xup)
+          if(!(fabs(*t)<TRANS)&&Xup&&OnTheFly)
 	  {
-	    plot_the_graphs(xv,xvold,NODE,NEQ,fabs(dt*NJMP),torcross,0);
+	     plot_the_graphs(xv,xvold,NODE,NEQ,fabs(dt*NJMP),torcross,0); 
 
 	  }
 
@@ -2374,7 +2477,7 @@ out:
 
 	   /* END POST INTEGRATE ANALYSIS  */
  }
-    
+ 
        LastTime=*t;
 #ifdef CVODE_YES
        if(METHOD==CVODE)
@@ -2662,6 +2765,7 @@ void shoot_easy(x)
   double t=0.0;
   int i;
   SuppressBounds=1;
+  /* printf(" %g %g \n",x[0],x[1]); */
   integrate(&t,x,TEND,DELTA_T,1,NJMP,&i);
   SuppressBounds=0;
 }

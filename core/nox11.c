@@ -1,7 +1,7 @@
 /*
  * nox11.c -- an in-process stand-in for the X server.
  *
- * XPPAUT talks to X11 through about seventy Xlib calls.  This file
+ * XPPAUT talks to X11 through about eighty Xlib calls.  This file
  * implements every one of them without a display connection:
  *
  *   - windows, pixmaps, GCs, fonts and cursors are entries in a resource
@@ -170,7 +170,7 @@ static int same_op(const xpp_op *a, const xpp_op *b, const Res *r)
       a->y2 != b->y2 || a->w != b->w || a->h != b->h || a->a1 != b->a1 ||
       a->a2 != b->a2)
     return 0;
-  if (a->type == XOP_TEXT)
+  if (a->type == XOP_TEXT || a->type == XOP_FILLPOLY)
     return a->tlen == b->tlen && memcmp(r->txt + a->text, r->txt + b->text, a->tlen) == 0;
   return 1;
 }
@@ -322,6 +322,10 @@ Display *XOpenDisplay(_Xconst char *name)
 }
 
 int XCloseDisplay(Display *d) { (void)d; return 0; }
+/* nothing here fails the way a real server can, so errors never arise */
+XErrorHandler XSetErrorHandler(XErrorHandler h) { (void)h; return NULL; }
+int XGetErrorText(Display *d, int code, char *buf, int n) { (void)d; snprintf(buf, n, "error %d", code); return 0; }
+int XSync(Display *d, Bool discard) { (void)d; (void)discard; g_dirty++; return 1; }
 int XFlush(Display *d) { (void)d; g_dirty++; return 1; }
 int XFree(void *p) { free(p); return 1; }
 Atom XInternAtom(Display *d, _Xconst char *n, Bool o) { static Atom a = 100; (void)d; (void)n; (void)o; return a++; }
@@ -361,6 +365,8 @@ int XQueryColors(Display *d, Colormap c, XColor *cols, int n)
   }
   return 1;
 }
+
+int XQueryColor(Display *d, Colormap c, XColor *col) { return XQueryColors(d, c, col, 1); }
 
 static const struct { const char *n; unsigned int rgb; } g_names[] = {
   {"black",0x000000},{"white",0xffffff},{"red",0xff0000},{"green",0x00ff00},
@@ -427,6 +433,17 @@ GC XCreateGC(Display *d, Drawable dr, unsigned long mask, XGCValues *v)
   }
   return gc;
 }
+Status XGetGCValues(Display *d, GC gc, unsigned long mask, XGCValues *v)
+{
+  (void)d;
+  if (mask & GCForeground) v->foreground = gc->v.foreground;
+  if (mask & GCBackground) v->background = gc->v.background;
+  if (mask & GCFunction) v->function = gc->v.function;
+  if (mask & GCLineWidth) v->line_width = gc->v.line_width;
+  if (mask & GCLineStyle) v->line_style = gc->v.line_style;
+  if (mask & GCFont) v->font = gc->v.font;
+  return 1;
+}
 int XFreeGC(Display *d, GC gc) { (void)d; free(gc); return 1; }
 int XSetForeground(Display *d, GC gc, unsigned long p) { (void)d; gc->v.foreground = p; return 1; }
 int XSetBackground(Display *d, GC gc, unsigned long p) { (void)d; gc->v.background = p; return 1; }
@@ -492,6 +509,8 @@ int XMapSubwindows(Display *d, Window w)
   UNLOCK();
   return 1;
 }
+int XUnmapWindow(Display *d, Window w)
+{ (void)d; LOCK(); if (res(w)) { R[w].mapped = 0; R[w].serial++; } g_dirty++; UNLOCK(); return 1; }
 int XIconifyWindow(Display *d, Window w, int s)
 { (void)d; (void)s; LOCK(); if (res(w)) { R[w].mapped = 0; R[w].serial++; } g_dirty++; UNLOCK(); return 1; }
 int XRaiseWindow(Display *d, Window w)
@@ -546,6 +565,8 @@ int XResizeWindow(Display *d, Window w, unsigned int wd, unsigned int ht)
   if (res(w)) resize_res(w, R[w].x, R[w].y, (int)wd, (int)ht);
   g_dirty++; UNLOCK(); return 1;
 }
+int XMoveWindow(Display *d, Window w, int x, int y)
+{ (void)d; LOCK(); if (res(w)) resize_res(w, x, y, R[w].w, R[w].h); g_dirty++; UNLOCK(); return 1; }
 int XMoveResizeWindow(Display *d, Window w, int x, int y, unsigned int wd, unsigned int ht)
 {
   (void)d; LOCK();
@@ -585,6 +606,11 @@ void XSetWMName(Display *d, Window w, XTextProperty *tp) { (void)d; if (tp) set_
 void XSetWMProperties(Display *d, Window w, XTextProperty *wn, XTextProperty *in, char **argv,
                       int argc, XSizeHints *nh, XWMHints *wh, XClassHint *ch)
 { (void)d; (void)in; (void)argv; (void)argc; (void)nh; (void)wh; (void)ch; if (wn) set_title(w, (const char *)wn->value); }
+int XStoreName(Display *d, Window w, _Xconst char *s) { (void)d; set_title(w, s); return 1; }
+/* the GUI decides window sizes, so size hints are not kept */
+Status XGetWMNormalHints(Display *d, Window w, XSizeHints *h, long *supplied)
+{ (void)d; (void)w; memset(h, 0, sizeof(*h)); if (supplied) *supplied = 0; return 0; }
+void XSetWMNormalHints(Display *d, Window w, XSizeHints *h) { (void)d; (void)w; (void)h; }
 Status XSetWMProtocols(Display *d, Window w, Atom *p, int n) { (void)d; (void)w; (void)p; (void)n; return 1; }
 
 Status XGetGeometry(Display *d, Drawable dr, Window *root, int *x, int *y,
@@ -733,6 +759,60 @@ int XDrawString(Display *d, Drawable dr, GC gc, int x, int y, _Xconst char *s, i
   return 1;
 }
 
+int XDrawLines(Display *d, Drawable dr, GC gc, XPoint *p, int n, int mode)
+{
+  int i, x, y;
+  if (n < 1) return 1;
+  x = p[0].x; y = p[0].y;
+  for (i = 1; i < n; i++) {
+    int x2 = p[i].x, y2 = p[i].y;
+    if (mode == CoordModePrevious) { x2 += x; y2 += y; }
+    XDrawLine(d, dr, gc, x, y, x2, y2);
+    x = x2; y = y2;
+  }
+  return 1;
+}
+int XDrawSegments(Display *d, Drawable dr, GC gc, XSegment *s, int n)
+{
+  int i;
+  for (i = 0; i < n; i++) XDrawLine(d, dr, gc, s[i].x1, s[i].y1, s[i].x2, s[i].y2);
+  return 1;
+}
+int XFillPolygon(Display *d, Drawable dr, GC gc, XPoint *p, int n, int shape, int mode)
+{
+  xpp_op o; Res *r;
+  int *c, i, x = 0, y = 0, x1, y1;
+  (void)d; (void)shape;
+  if (n < 3) return 1;
+  c = (int *)malloc(2 * n * sizeof(int));
+  if (!c) return 0;
+  memset(&o, 0, sizeof o);
+  for (i = 0; i < n; i++) {
+    if (mode == CoordModePrevious && i > 0) { x += p[i].x; y += p[i].y; }
+    else { x = p[i].x; y = p[i].y; }
+    c[2 * i] = x; c[2 * i + 1] = y;
+  }
+  o.x = x1 = c[0]; o.y = y1 = c[1];
+  for (i = 1; i < n; i++) {
+    if (c[2 * i] < o.x) o.x = c[2 * i];
+    if (c[2 * i] > x1) x1 = c[2 * i];
+    if (c[2 * i + 1] < o.y) o.y = c[2 * i + 1];
+    if (c[2 * i + 1] > y1) y1 = c[2 * i + 1];
+  }
+  for (i = 0; i < n; i++) { c[2 * i] -= o.x; c[2 * i + 1] -= o.y; }
+  o.type = XOP_FILLPOLY; o.w = x1 - o.x; o.h = y1 - o.y;
+  LOCK();
+  r = res(dr);
+  if (r) {
+    o.tlen = 2 * n * (int)sizeof(int);
+    o.text = store_text(r, (const char *)c, o.tlen);
+    add_op(dr, gc, &o);
+  }
+  UNLOCK();
+  free(c);
+  return 1;
+}
+
 int XCopyArea(Display *d, Drawable src, Drawable dst, GC gc, int sx, int sy,
               unsigned int w, unsigned int h, int dx, int dy)
 {
@@ -750,7 +830,7 @@ int XCopyArea(Display *d, Drawable src, Drawable dst, GC gc, int sx, int sy,
       if (c < sx || a > sx + (int)w || e < sy || b > sy + (int)h) continue;
       o.x += dx - sx; o.y += dy - sy;
       if (o.type == XOP_LINE) { o.x2 += dx - sx; o.y2 += dy - sy; }
-      if (o.type == XOP_TEXT) o.text = store_text(t, s->txt + s->ops[i].text, o.tlen);
+      if (o.type == XOP_TEXT || o.type == XOP_FILLPOLY) o.text = store_text(t, s->txt + s->ops[i].text, o.tlen);
       if (t->nops >= t->capops) {
         t->capops = t->capops ? 2 * t->capops : 256;
         t->ops = (xpp_op *)realloc(t->ops, t->capops * sizeof(xpp_op));
@@ -782,6 +862,24 @@ static void cline(Canvas *c, int x0, int y0, int x1, int y1, unsigned int col)
     e2 = 2 * err;
     if (e2 >= dy) { err += dy; x0 += sx; }
     if (e2 <= dx) { err += dx; y0 += sy; }
+  }
+}
+
+/* fill a polygon by scan lines (even-odd rule) */
+static void cpoly(Canvas *c, const int *p, int n, int ox, int oy, int h, unsigned int col)
+{
+  int yy, i, j, k, m, xs[64];
+  for (yy = 0; yy <= h; yy++) {
+    m = 0;
+    for (i = 0, j = n - 1; i < n; j = i++) {
+      int y0 = p[2 * j + 1], y1 = p[2 * i + 1];
+      if ((y0 <= yy) == (y1 <= yy) || m >= 64) continue;
+      xs[m++] = p[2 * j] + (int)((double)(yy - y0) * (p[2 * i] - p[2 * j]) / (y1 - y0));
+    }
+    for (i = 1; i < m; i++)
+      for (k = xs[i], j = i; j > 0 && xs[j - 1] > k; j--) { xs[j] = xs[j - 1]; xs[j - 1] = k; }
+    for (i = 0; i + 1 < m; i += 2)
+      for (k = xs[i]; k <= xs[i + 1]; k++) cput(c, k + ox, yy + oy, col);
   }
 }
 
@@ -821,6 +919,13 @@ static void raster_list(Canvas *c, Res *r, int ox, int oy)
           cline(c, px, py, nx, ny, col); px = nx; py = ny;
         }
       }
+      break; }
+    case XOP_FILLPOLY: {
+      int *p = (int *)malloc(o->tlen);
+      if (!p) break;
+      memcpy(p, r->txt + o->text, o->tlen);   /* the pool is not aligned */
+      cpoly(c, p, o->tlen / (2 * (int)sizeof(int)), o->x + ox, o->y + oy, o->h, col);
+      free(p);
       break; }
     case XOP_TEXT:
       /* glyphs are not rasterised; mark each character cell's baseline */
@@ -890,12 +995,42 @@ XImage *XGetImage(Display *d, Drawable dr, int x, int y, unsigned int w, unsigne
 /* ------------------------------------------------------------------ */
 /* keyboard                                                            */
 /* ------------------------------------------------------------------ */
-/* The GUI sends key events with the keysym itself in xkey.keycode. */
-KeyCode XKeysymToKeycode(Display *d, KeySym ks) { (void)d; return (KeyCode)(ks & 0xff); }
+/* The GUI sends key events with the keysym itself in xkey.keycode.  XPP's
+   scripts make their own events, through XKeysymToKeycode, whose result has
+   only 8 bits: ASCII stands for itself, and the other keys XPP knows are
+   128 + their place in this table. */
+static const KeySym g_special[] = {
+  XK_Return, XK_Escape, XK_BackSpace, XK_Tab, XK_Delete, XK_Home, XK_End,
+  XK_Left, XK_Right, XK_Up, XK_Down, XK_Page_Up, XK_Page_Down, XK_KP_Enter, XK_Linefeed };
+#define NSPECIAL (sizeof g_special / sizeof g_special[0])
+
+KeyCode XKeysymToKeycode(Display *d, KeySym ks)
+{
+  size_t i;
+  (void)d;
+  if (ks >= 0x20 && ks < 0x7f) return (KeyCode)ks;
+  for (i = 0; i < NSPECIAL; i++) if (g_special[i] == ks) return (KeyCode)(128 + i);
+  return 0;
+}
+
+static KeySym event_keysym(const XKeyEvent *ev)
+{
+  if (ev->keycode >= 128 && ev->keycode < 128 + NSPECIAL) return g_special[ev->keycode - 128];
+  return (KeySym)ev->keycode;
+}
+
+KeySym XLookupKeysym(XKeyEvent *ev, int index) { (void)index; return event_keysym(ev); }
+char *XKeysymToString(KeySym k)
+{
+  static char s[24];
+  if (k > 0x20 && k < 0x7f) snprintf(s, sizeof s, "%c", (int)k);
+  else snprintf(s, sizeof s, "0x%lx", (unsigned long)k);
+  return s;
+}
 
 int XLookupString(XKeyEvent *ev, char *buf, int n, KeySym *ks, XComposeStatus *st)
 {
-  KeySym k = (KeySym)ev->keycode;
+  KeySym k = event_keysym(ev);
   int c = -1;
   (void)st;
   if (ks) *ks = k;

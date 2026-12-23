@@ -7,15 +7,15 @@
  * (the menu handlers themselves are untouched, so every command runs
  * XPP's own code):
  *
- *   pop_up_list, two_choice, respond_box, message_box, do_string_box,
- *   new_string, get_dialog, do_choice_box, file_selector, plintf,
+ *   pop_up_list, two_choice_x, respond_box, message_box, do_string_box_x,
+ *   new_string_x, get_dialog_x, do_choice_box, file_selector_x, plintf,
  *   do_events, and exit() (redirected with a macro).
  *
  * Each dialog first looks at the event queue: if key presses are already
  * waiting (the user typed ahead on the plot, or a menu-bar item sent a key
  * sequence such as "u m c" for Numerics > Method > CVODE), those keys are
  * the answer, as in XPP.  Only when nothing is queued does the host show
- * its own dialog.
+ * its own dialog.  A running script (File > Do script) answers before both.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,6 +34,9 @@
 #include "xpplim.h"
 #include "shoot.h"
 
+/* room for a file name in XPP's callers of file_selector */
+#define MAX_FILE 256
+#define MAX_TABLE_FILE 128
 #define ESCK 27
 #define FINEK 13
 #define BKSPK 8
@@ -84,6 +87,8 @@ extern SCRBOX_LIST scrbox_list[];
 
 extern int xpp_in_main_loop;
 int xpp_peek_event(XEvent *ev);
+void xpp_next_event(XEvent *ev);
+int xpp_has_close(Window w);   /* added to pop_list.c by build_core.py */
 
 void do_expose(XEvent ev);
 int get_key_press(XEvent *ev);
@@ -169,6 +174,32 @@ XPP_API int xpp_main(int argc, char **argv)
   return g_exit_code;
 }
 
+/* ---- scripts (xpp_script.c) ------------------------------------------- */
+int script_is_active(void);
+int script_poll(int *ms, XEvent *ev);
+void script_start(void);
+void script_set_top(int flag);
+int script_message(const char *msg);
+int script_take_text(const char *label, char *buf, int cap);
+int script_take_choice(const char *prompt, const char *key, int *index);
+int script_take_form(const char *title, int n, char **names, char *vals, int stride);
+void rec_menu_key(int ch);
+void xpp_nap_ms(int ms);
+
+/* the next key a running script types, or -1 */
+static int script_key(void)
+{
+  XEvent ev;
+  int ms = 0, r;
+  while (script_is_active()) {
+    r = script_poll(&ms, &ev);
+    if (r == 0) break;              /* paused: a person answers */
+    if (r == 2) xpp_nap_ms(ms > 20 ? 20 : ms);
+    if (r == 3 && ev.type == KeyPress) return get_key_press(&ev);
+  }
+  return -1;
+}
+
 /* ---- type-ahead ------------------------------------------------------- */
 /* Consume queued events up to the first key press, handling exposes on
    the way.  Returns the key (as get_key_press reports it) or -1. */
@@ -183,7 +214,7 @@ static int queued_key(void)
     if (ev.type == ConfigureNotify && nkeep < 64) keep[nkeep++] = ev;
   }
   for (i = 0; i < nkeep; i++) XSendEvent(display, keep[i].xany.window, False, 0, &keep[i]);
-  return key;
+  return key >= 0 ? key : script_key();
 }
 
 /* ---- replacements for XPP's dialogs ---------------------------------- */
@@ -202,15 +233,20 @@ int pop_up_list(Window *root, char *title, char **list, char *key, int n, int ma
     v = r.result;
   }
   if (v == FINEK && def >= 0 && def < n) v = (int)key[def];
+  rec_menu_key(v);
   return v;
 }
 
-int two_choice(char *choice1, char *choice2, char *string, char *key, int x, int y,
+int two_choice_x(char *choice1, char *choice2, char *string, char *key, int x, int y,
                Window w, char *title)
 {
   xpp_req r;
-  int v = queued_key();
+  int v, i = 0;
   (void)x; (void)y; (void)w;
+  v = script_take_choice(string, key, &i);
+  if (v == 1 && key) return key[i];
+  if (v == -1) return key ? key[1] : 0;
+  v = queued_key();
   if (v >= 0) return v;
   memset(&r, 0, sizeof r);
   r.kind = REQ_TWO; r.s1 = choice1; r.s2 = choice2; r.msg = string; r.keys = key;
@@ -223,7 +259,7 @@ int two_choice(char *choice1, char *choice2, char *string, char *key, int x, int
 void respond_box(char *button, char *message)
 {
   xpp_req r;
-  if (queued_key() >= 0) return;
+  if (script_message(message) || queued_key() >= 0) return;
   memset(&r, 0, sizeof r);
   r.kind = REQ_RESPOND; r.s1 = button; r.msg = message;
   ask(&r);
@@ -239,11 +275,13 @@ void message_box(Window *w, int x, int y, char *message)
 }
 
 /* one-line prompt on XPP's command line; edits `value` in place */
-int new_string(char *name, char *value)
+int new_string_x(char *name, char *value)
 {
   xpp_req r;
   char buf[256];
-  int k = queued_key();
+  int k = script_take_text(name, value, 80);
+  if (k) return k == 1;
+  k = queued_key();
   if (k >= 0) {
     /* typed ahead: edit like XPP's command line until Enter or Esc */
     size_t n;
@@ -259,7 +297,7 @@ int new_string(char *name, char *value)
         /* ran out of type-ahead: finish the edit in the host prompt */
         memset(&r, 0, sizeof r);
         r.kind = REQ_STRING; r.msg = name; r.value = buf; r.valsize = 256;
-        if (!ask(&r)) return 0;
+        if (!ask(&r) || !r.result) return 0;   /* cancelled: leave value alone */
         strcpy(value, buf);
         return 1;
       }
@@ -272,11 +310,13 @@ int new_string(char *name, char *value)
   return 0;
 }
 
-int do_string_box(int n, int row, int col, char *title, char **names, char values[][25], int maxchar)
+int do_string_box_x(int n, int row, int col, char *title, char **names, char values[][25], int maxchar)
 {
   xpp_req r;
-  int k = queued_key();
+  int k = script_take_form(title, n, names, (char *)values, 25);
   (void)row; (void)col;
+  if (k) return k == 1 ? DONE_ALL : FORGET_ALL;
+  k = queued_key();
   if (k == ESCK) return FORGET_ALL;
   if (k == FINEK) return DONE_ALL;
   memset(&r, 0, sizeof r);
@@ -287,11 +327,13 @@ int do_string_box(int n, int row, int col, char *title, char **names, char value
   return r.result;
 }
 
-int get_dialog(char *wname, char *name, char *value, char *ok, char *cancel, int max)
+int get_dialog_x(char *wname, char *name, char *value, char *ok, char *cancel, int max)
 {
   xpp_req r;
   char buf[256];
-  int k = queued_key();
+  int k = script_take_text(name, value, max + 1);
+  if (k) return k == 1 ? DONE_ALL : FORGET_ALL;
+  k = queued_key();
   if (k == ESCK) return FORGET_ALL;
   if (k == FINEK) return DONE_ALL;
   memset(&r, 0, sizeof r);
@@ -319,18 +361,25 @@ int do_choice_box(Window root, char *wname, int n, int mcc, char **names, int *c
   return r.result;
 }
 
-int file_selector(char *title, char *file, char *wild)
+int file_selector_x(char *title, char *file, char *wild)
 {
   xpp_req r;
   char buf[1024];
-  int k = queued_key();
+  int k = script_take_text(title, file, 200);
+  if (k) return k == 1;
+  k = queued_key();
   if (k == ESCK) return 0;
   memset(&r, 0, sizeof r);
   strncpy(buf, file, 1023); buf[1023] = 0;
   r.kind = REQ_FILE; r.title = title; r.value = buf; r.valsize = 1024; r.s1 = wild;
   ask(&r);
-  if (r.result) { strcpy(file, buf); return 1; }
-  return 0;
+  if (!r.result) return 0;
+  if (strlen(buf) >= (strcmp(title, "Load table") == 0 ? MAX_TABLE_FILE : MAX_FILE)) {
+    respond_box("OK", "That file's path is too long for XPP. Use a folder nearer the top of the disk.");
+    return 0;
+  }
+  strcpy(file, buf);
+  return 1;
 }
 
 extern int xpp_output_captured;
@@ -369,9 +418,12 @@ void do_events(unsigned int min_wid, unsigned int min_hgt)
     run_the_commands(4);
     RunImmediately = 0;
   }
+  script_start();
   for (;;) {
     xpp_in_main_loop = 1;
-    XNextEvent(display, &report);
+    script_set_top(1);
+    xpp_next_event(&report);     /* also runs scripts and window closing */
+    script_set_top(0);
     xpp_in_main_loop = 0;
     xpp_events(report, (int)min_wid, (int)min_hgt);
   }
@@ -463,6 +515,15 @@ XPP_API const char *xpp_box_name(int t, int i)
   }
   return "";
 }
+/* the shortest text that reads back as exactly z: 0.07, not 0.07000000000000001 */
+static void number_text(char *buf, double z)
+{
+  int p;
+  for (p = 6; p <= 17; p++) {
+    sprintf(buf, "%.*g", p, z);
+    if (strtod(buf, NULL) == z) return;
+  }
+}
 XPP_API const char *xpp_box_value(int t, int i)
 {
   BoxList *b = box(t);
@@ -470,8 +531,8 @@ XPP_API const char *xpp_box_value(int t, int i)
   static char buf[64];
   if (!b || i < 0 || i >= b->n) return "";
   /* refresh numeric boxes from the live values */
-  if (t == 0) { sprintf(buf, "%.16g", last_ic[i]); return buf; }
-  if (t == 1) { get_val(upar_names[i], &z); sprintf(buf, "%.16g", z); return buf; }
+  if (t == 0) { number_text(buf, last_ic[i]); return buf; }
+  if (t == 1) { get_val(upar_names[i], &z); number_text(buf, z); return buf; }
   return b->value[i];
 }
 XPP_API void xpp_box_set(int t, int i, const char *s)
@@ -607,6 +668,24 @@ XPP_API int xpp_name_list(int k, int i, const char **name)
   return 1;
 }
 XPP_API int xpp_name_list_n(int k) { return (k >= 0 && k <= 3) ? scrbox_list[k].n : 0; }
+
+/* The user closed window w with its title-bar button.  XPP turns this into a
+   click on the button that dismisses the window (Close, Cancel, ...).
+   Returns 0 if XPP has no such button for it. */
+extern Atom deleteWindowAtom;
+XPP_API int xpp_push_close(unsigned long w)
+{
+  XEvent e;
+  int i, known = xpp_has_close(w);
+  for (i = 0; i < MAXPOP && !known; i++) known = graph[i].Use && graph[i].w == w;
+  if (!known) return 0;
+  memset(&e, 0, sizeof e);
+  e.type = ClientMessage;
+  e.xclient.format = 32;
+  e.xclient.data.l[0] = (long)deleteWindowAtom;
+  XSendEvent(display, w, False, 0, &e);
+  return 1;
+}
 
 /* File > Help and File > .Xpprc fork a browser/editor in XPP; here the
    host opens them with the desktop's default application instead. */

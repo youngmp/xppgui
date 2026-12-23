@@ -22,7 +22,8 @@ import queue
 import sys
 import threading
 
-XOP_LINE, XOP_POINT, XOP_RECT, XOP_FILLRECT, XOP_ARC, XOP_FILLARC, XOP_TEXT = range(1, 8)
+(XOP_LINE, XOP_POINT, XOP_RECT, XOP_FILLRECT, XOP_ARC, XOP_FILLARC, XOP_TEXT,
+ XOP_FILLPOLY) = range(1, 9)
 
 (REQ_WAIT, REQ_POPUP, REQ_STRING, REQ_SBOX, REQ_TWO, REQ_RESPOND, REQ_DIALOG,
  REQ_CHOICE, REQ_FILE, REQ_LOG, REQ_BELL, REQ_EXIT, REQ_MESSAGE, REQ_GONE,
@@ -71,6 +72,21 @@ class Req(C.Structure):
 
 
 HOSTFN = C.CFUNCTYPE(C.c_int, C.POINTER(Req))
+
+
+# file names go to XPP's C code in the encoding its fopen() expects: the file
+# system's on macOS and Linux, the ANSI code page on Windows
+_PATH_ENC = "mbcs" if sys.platform == "win32" else sys.getfilesystemencoding()
+
+
+def path_bytes(path):
+    """A file name as XPP needs it.  Raises UnicodeEncodeError for a name
+    the Windows code page cannot express."""
+    return path.encode(_PATH_ENC, "strict" if sys.platform == "win32" else "surrogateescape")
+
+
+def path_text(b):
+    return b.decode(_PATH_ENC, "replace" if sys.platform == "win32" else "surrogateescape")
 
 
 def _dec(b):
@@ -124,7 +140,8 @@ class Request:
                 self.hints = [_dec(r.hints[i]) for i in range(r.n)]
             except Exception:
                 self.hints = []
-        self.value = C.string_at(r.value).decode("latin-1") if r.value else ""
+        value = C.string_at(r.value) if r.value else b""
+        self.value = path_text(value) if r.kind == REQ_FILE else value.decode("latin-1")
         self.values = []
         if r.values and r.n:
             for i in range(r.n):
@@ -136,7 +153,8 @@ class Request:
         r = self.raw
         r.result = int(self.result)
         if r.value and r.valsize:
-            b = self.value.encode("latin-1", "replace")[: r.valsize - 1] + b"\0"
+            b = path_bytes(self.value) if r.kind == REQ_FILE else self.value.encode("latin-1", "replace")
+            b = b[: r.valsize - 1] + b"\0"
             C.memmove(r.value, b, len(b))
         if r.values and r.n:
             for i, v in enumerate(self.values[: r.n]):
@@ -203,6 +221,7 @@ class Core:
         L.xpp_push_crossing.argtypes = [C.c_ulong, C.c_int]
         L.xpp_push_configure.argtypes = [C.c_ulong, C.c_int, C.c_int]
         L.xpp_push_expose.argtypes = [C.c_ulong]
+        L.xpp_push_close.argtypes = [C.c_ulong]
         L.xpp_named_window.argtypes = [C.c_char_p]
         L.xpp_named_window.restype = C.c_ulong
         L.xpp_graph_windows.argtypes = [C.POINTER(C.c_ulong), C.c_int, C.POINTER(C.c_int)]
@@ -278,7 +297,7 @@ class Core:
 
     def start(self, args):
         """Start XPP with command-line arguments (e.g. ["model.ode"])."""
-        argv = [b"xppaut"] + [a.encode() if isinstance(a, str) else a for a in args]
+        argv = [b"xppaut"] + [path_bytes(a) if isinstance(a, str) else a for a in args]
         self._argv = (C.c_char_p * (len(argv) + 1))(*argv, None)
 
         def run():
@@ -455,6 +474,16 @@ class Core:
         self.lib.xpp_push_configure(win, int(w), int(h))
         self._notify()
 
+    def push_close(self, win):
+        """The user closed this XPP window.  XPP presses the window's own
+        Close or Cancel button.  Returns False if it has none."""
+        ok = bool(self.lib.xpp_push_close(win))
+        if ok:
+            self.busy = True
+            self.idle_event.clear()
+            self._notify()
+        return ok
+
     def push_expose(self, win):
         self.lib.xpp_push_expose(win)
         self._notify()
@@ -581,4 +610,4 @@ class Core:
         return out
 
     def file_name(self):
-        return _dec(self.lib.xpp_file_name())
+        return path_text(self.lib.xpp_file_name() or b"")

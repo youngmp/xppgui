@@ -11,7 +11,7 @@ Steps:
   1. copy the unmodified upstream sources (upstream/xppaut) to build/core-src;
   2. rename the definitions XPP's dialogs, main loop and helpers so that
      the replacements in core/headless.c take over (RENAMES below);
-  3. compile every source in the upstream Makefile's SOURCES list together
+  3. compile every source in the upstream Makefile's OBJECTS list together
      with core/nox11.c and core/headless.c, using the vendored X11 headers
      in core/include, and link libxppcore.{so,dylib} or xppcore.dll into
      xppgui/lib/.
@@ -35,17 +35,19 @@ BUILD = os.path.join(ROOT, "build", "core-src")
 OUTDIR = os.path.join(ROOT, "xppgui", "lib")
 
 # (file, function) whose definition is renamed to <function>__xpp_orig.
+# Of the pairs like new_string and new_string_x, only the second is replaced:
+# the first is a wrapper that records the answer for File > recOrd script.
 RENAMES = [
     ("pop_list.c", "pop_up_list"),
-    ("pop_list.c", "two_choice"),
+    ("pop_list.c", "two_choice_x"),
     ("pop_list.c", "respond_box"),
     ("pop_list.c", "message_box"),
-    ("pop_list.c", "do_string_box"),
-    ("ggets.c", "new_string"),
+    ("pop_list.c", "do_string_box_x"),
+    ("ggets.c", "new_string_x"),
     ("ggets.c", "plintf"),
-    ("dialog_box.c", "get_dialog"),
+    ("dialog_box.c", "get_dialog_x"),
     ("choice_box.c", "do_choice_box"),
-    ("init_conds.c", "file_selector"),
+    ("init_conds.c", "file_selector_x"),
     ("main.c", "do_events"),
     ("menudrive.c", "xpp_hlp"),
     ("menudrive.c", "edit_xpprc"),
@@ -55,38 +57,39 @@ RENAMES = [
 # Small fixes to upstream bugs that would take the whole application
 # down (XPP itself crashes the same way): (file, old text, new text).
 PATCHES = [
+    # scripts pause by waiting on the X connection, which does not exist here
+    ("pop_list.c", "          FD_ZERO(&rd);\n          FD_SET(ConnectionNumber(display),&rd);\n"
+                   "          tv.tv_sec=ms/1000;\n          tv.tv_usec=(ms%1000)*1000;\n"
+                   "          select(ConnectionNumber(display)+1,&rd,NULL,NULL,&tv);\n",
+                   "          extern void xpp_nap_ms(int);\n          xpp_nap_ms(ms>20?20:ms);\n"),
+    ("pop_list.c", "          fd_set rd;\n          struct timeval tv;\n", ""),
+    # tell headless.c whether a window has a button that dismisses it
+    ("pop_list.c", "void wm_register_close(Window top,Window btn)\n",
+     "int xpp_has_close(Window top)\n{\n  int i;\n  for(i=0;i<MAX_WM_CLOSE;i++)\n"
+     "    if(top!=0&&wm_close_tab[i].top==top)return wm_close_tab[i].btn!=0;\n  return 0;\n}\n\n"
+     "void wm_register_close(Window top,Window btn)\n"),
+    # a K&R declaration of free() that contradicts <stdlib.h>
+    ("simplenet.c", "void *free();\n", ""),
     # Numerics > stocHast > fIt data with an empty column/variable list
     ("do_fit.c", "  item=get_first(collist,\" ,\");\n\n  if(item[0]==0)return;",
                  "  item=get_first(collist,\" ,\");\n\n  if(item==NULL||item[0]==0)return;"),
     ("do_fit.c", "  item=get_first(varlist,\" ,\");\n  if(item[0]==0)return;",
                  "  item=get_first(varlist,\" ,\");\n  if(item==NULL||item[0]==0)return;"),
-    # AUTO: close fort.8 before renaming it to <model>.s.  XPP left it open
-    # (the fclose is commented out); Windows cannot rename an open file, so
-    # <model>.s was never written and continuing from a labelled point (e.g.
-    # periodic orbits from a Hopf point) crashed.  On macOS/Linux the rename
-    # worked but the file's last buffered block could be missing.
-    ("auto_nox.c", "  char string[1000];\n  /*    if(fp8_is_open){\n      fclose(fp8);\n      fp8_is_open=0;\n    }\n  */",
-                   "  char string[1000];\n  if(fp8_is_open){\n      fclose(fp8);\n      fp8_is_open=0;\n    }\n"),
-    # rename() does not replace an existing file on Windows
-    ("auto_nox.c", "void renamef(old,new)\nchar *old,*new;\n{\n rename(old,new);\n}",
-                   "void renamef(old,new)\nchar *old,*new;\n{\n remove(new);\n rename(old,new);\n}"),
     # file copies: do nothing (instead of crashing) when a file is missing
     ("auto_nox.c", " fo=fopen(old,\"r\");\n fn=fopen(new,\"w\");\n",
                    " fo=fopen(old,\"r\");\n if(fo==NULL){plintf(\"Cannot read %s\\n\",old);return;}\n"
                    " fn=fopen(new,\"w\");\n if(fn==NULL){plintf(\"Cannot write %s\\n\",new);fclose(fo);return;}\n"),
-    ("auto_nox.c", " fo=fopen(old,\"r\");\n fn=fopen(new,\"r\");\n if(fn==NULL){",
-                   " fo=fopen(old,\"r\");\n if(fo==NULL)return;\n fn=fopen(new,\"r\");\n if(fn==NULL){"),
 ]
 
+# Replacements of every occurrence.
+#
 # AUTO's scratch files (fort.3/7/8/9 and the <model>.b/.d/.s copies made
 # from them) are opened in binary mode.  AUTO finds a restart label by
 # seeking backwards byte by byte (fseek(fp3,-2,SEEK_CUR)); in Windows text
 # mode "\r\n" translation breaks that, AUTO misreads the solution header and
 # continuing from a labelled point (periodic orbits from a Hopf point, ...)
 # crashes.  "b" is a no-op on macOS and Linux.  Every occurrence is replaced.
-BINARY_FOPEN = [
-    ("gogoauto.c", 'fopen(fort3,"r")', 'fopen(fort3,"rb")'),
-    ("gogoauto.c", 'fopen(fort3,"w+")', 'fopen(fort3,"w+b")'),
+REPLACE_ALL = [
     ("gogoauto.c", 'fopen(fort7,"w")', 'fopen(fort7,"wb")'),
     ("gogoauto.c", 'fopen(fort9,"w")', 'fopen(fort9,"wb")'),
     ("autlib1.c", 'fopen(fort8,"w")', 'fopen(fort8,"wb")'),
@@ -96,8 +99,7 @@ BINARY_FOPEN = [
     ("auto_nox.c", 'fopen(TMPSWAP,"w")', 'fopen(TMPSWAP,"wb")'),
 ]
 
-DEFINES = ["-DNOERRNO", "-DNON_UNIX_STDIO", "-DAUTO", "-DCVODE_YES",
-           "-DMYSTR1=8.0", "-DMYSTR2=0"]
+DEFINES = ["-DNOERRNO", "-DNON_UNIX_STDIO", "-DAUTO", "-DCVODE_YES"]
 
 
 # XPP is K&R-era C; recent clang and gcc 14 turn these into errors.
@@ -123,10 +125,21 @@ def supported_flags(cc, flags):
     return ok
 
 
+def upstream_makefile():
+    return open(os.path.join(UPSTREAM, "Makefile")).read()
+
+
 def upstream_sources():
-    mk = open(os.path.join(UPSTREAM, "Makefile")).read()
-    block = mk.split("SOURCES", 1)[1].split("OBJECTS", 1)[0]
-    return re.findall(r"[A-Za-z_0-9-]+\.c", block)
+    """The files the upstream Makefile compiles: its OBJECTS list (SOURCES
+    is only used to pack its tar file and leaves some out)."""
+    block = re.search(r"^OBJECTS\s*=(.*?[^\\])\n", upstream_makefile(), re.M | re.S).group(1)
+    return [o + ".c" for o in re.findall(r"([A-Za-z_0-9-]+)\.o", block)]
+
+
+def upstream_version():
+    """("8.5", "2") for XPPAUT 8.5.2"""
+    mk = upstream_makefile()
+    return tuple(re.search(r"^%s=(\S+)" % k, mk, re.M).group(1) for k in ("MAJORVER", "MINORVER"))
 
 
 def comment_spans(text):
@@ -170,11 +183,11 @@ def prepare_sources():
         if old not in text:
             sys.exit("build_core: patch for %s no longer applies" % fn)
         open(p, "w", encoding="latin-1").write(text.replace(old, new, 1))
-    for fn, old, new in BINARY_FOPEN:
+    for fn, old, new in REPLACE_ALL:
         p = os.path.join(BUILD, fn)
         text = open(p, encoding="latin-1").read()
         if old not in text:
-            sys.exit("build_core: binary-mode patch for %s no longer applies: %s" % (fn, old))
+            sys.exit("build_core: replacement in %s no longer applies: %s" % (fn, old))
         open(p, "w", encoding="latin-1").write(text.replace(old, new))
     for fn in ("nox11.c", "headless.c", "lock.c", "console.c", "xpp_host.h", "xpp_force.h"):
         shutil.copy(os.path.join(HERE, fn), BUILD)
@@ -199,7 +212,8 @@ def main():
     prepare_sources()
     srcs = upstream_sources() + ["nox11.c", "headless.c", "lock.c", "console.c"]
 
-    cflags = ["-std=gnu99", "-w", "-fcommon", "-O0" if a.debug else "-O2", "-g" if (a.debug or a.symbols) else "-g0",
+    major, minor = upstream_version()
+    cflags = ["-DMYSTR1=" + major, "-DMYSTR2=" + minor, "-std=gnu99", "-w", "-fcommon", "-O0" if a.debug else "-O2", "-g" if (a.debug or a.symbols) else "-g0",
               "-fvisibility=hidden", "-I" + os.path.join(HERE, "include"), "-I" + BUILD,
               "-include", os.path.join(BUILD, "xpp_force.h")] + DEFINES + \
         supported_flags(cc, LENIENT)

@@ -76,6 +76,11 @@
      "label": "(B)ackward",
      "key": "b",
      "hint": "Integrate backwards"
+    },
+    {
+     "label": "(P)eriodic",
+     "key": "p",
+     "hint": "Find the period of the current orbit; start at the peak of the x-axis variable and set total to the period"
     }
    ]
   }
@@ -560,7 +565,7 @@
       {
        "label": "sYmplectic",
        "key": "y",
-       "hint": "Symplectic - x''=F(x)"
+       "hint": "Symplectic - Gauss-Legendre 4, fixed step"
       }
      ]
     }
@@ -662,7 +667,7 @@
       {
        "label": "Liapunov",
        "key": "l",
-       "hint": "Compute maximal Liapunov exponent"
+       "hint": "Compute Lyapunov exponents (QR method)"
       },
       {
        "label": "stAutocor",
@@ -744,7 +749,7 @@
       {
        "label": "(N)ew adj",
        "key": "n",
-       "hint": "Compute a new adjoint function"
+       "hint": "Adjoint and isostable quantities of the stable cycle through the initial conditions, with period Total"
       },
       {
        "label": "(M)ake H",
@@ -754,12 +759,27 @@
       {
        "label": "(A)djoint",
        "key": "a",
-       "hint": "Load computed adjoint"
+       "hint": "Load computed adjoint Z"
+      },
+      {
+       "label": "(I)sostable",
+       "key": "i",
+       "hint": "Load the isostable response I (the gradient of the amplitude coordinate)"
+      },
+      {
+       "label": "(F)loquet rho",
+       "key": "f",
+       "hint": "Load the Floquet eigenfunction rho of the slowest decaying direction"
+      },
+      {
+       "label": "(B)correction",
+       "key": "b",
+       "hint": "Load the correction B to the phase response away from the orbit"
       },
       {
        "label": "(O)rbit",
        "key": "o",
-       "hint": "Load computed orbit"
+       "hint": "Load the orbit on the grid of the adjoint"
       },
       {
        "label": "(H)fun",
@@ -767,9 +787,14 @@
        "hint": "Load computed interaction function"
       },
       {
+       "label": "(2) H2",
+       "key": "2",
+       "hint": "Second-order interaction function H2 of two coupled cells (uses the coupling of Make H; needs I, rho and B)"
+      },
+      {
        "label": "(P)arameters",
        "key": "p",
-       "hint": "Adjoint numerical parameters"
+       "hint": "Grid steps for the adjoint"
       },
       {
        "label": "(R)ange",
@@ -778,6 +803,11 @@
       }
      ]
     }
+   },
+   {
+    "label": "stabLe manifold",
+    "key": "l",
+    "hint": "Stable manifolds of planar maps: parameters"
    }
   ]
  },
@@ -927,6 +957,16 @@
     "label": "tUtorial",
     "key": "u",
     "hint": "Run a quick tutorial on XPPAUT"
+   },
+   {
+    "label": "Do script",
+    "key": "d",
+    "hint": "Run a script of commands (an .xps file)"
+   },
+   {
+    "label": "recOrd script",
+    "key": "o",
+    "hint": "Record what you do as a script (.xps file); again to stop"
    }
   ]
  },
@@ -1080,6 +1120,11 @@
      "label": "monte(C)ar",
      "key": "c",
      "hint": "Monte carlo search for fixed points"
+    },
+    {
+     "label": "(A)ll 2D",
+     "key": "a",
+     "hint": "All fixed points of a 2D flow, with their manifolds"
     }
    ]
   }
@@ -1111,6 +1156,11 @@
      "label": "Toon",
      "key": "t",
      "hint": "Animation window"
+    },
+    {
+     "label": "Cobweb",
+     "key": "c",
+     "hint": "Cobweb diagram for a map"
     }
    ]
   }

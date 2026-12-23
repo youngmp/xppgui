@@ -1,3 +1,5 @@
+#include "branchend.h"
+#include "codim2ui.h"
 #include <string.h>
 #include "parserslow.h"
 #include "autevd.h"
@@ -35,7 +37,7 @@
 
 
 #include "menudrive.h"
-#include <stdlib.h> 
+#include "stdfix.h" 
 #include <stdio.h>
 #include <math.h>
 #include <string.h>
@@ -152,6 +154,9 @@ int LPc=20;
 int LPP_color=0;
 int LPE_color=20;
 int HB_color=28;
+int HB_sub_color=29;  /* two-parameter Hopf curve where the first Lyapunov coefficient is positive (subcritical): purple. Supercritical keeps HB_color */
+int hopf_curve_point(int first,const double *par,const double *u,int icp1,int icp2,const char *name1,const char *name2,int *sign,double *frac);
+int hopf_curve_sign(const double *par,const double *u,int icp1,int icp2);
 int TR_color=26;
 int PD_color=23;
 int BR_color=27;
@@ -170,11 +175,16 @@ int is_3_there=0;
 
 int load_all_labeled_orbits=0;
 
-
+int SuppressBP=0;
 ROTCHK blrtn;
   
 
 
+void evaluate_derived();
+void redo_all_fun_tables();
+void go_go_auto();
+void extra();
+void load_browser_with_branch();
 
 GRABPT grabpt;
 
@@ -339,6 +349,7 @@ void setautopoint()
       set_val(upar_names[AutoPar[Auto.icp1]],XfromAuto);
       set_val(upar_names[AutoPar[Auto.icp2]],YfromAuto);
       evaluate_derived();
+      redo_all_fun_tables();
       redraw_params();
     }
 }
@@ -446,6 +457,9 @@ int chk_auto_bnds(int ix,int iy)
 void renamef(old,new)
 char *old,*new;
 {
+#ifdef _WIN32
+ remove(new); /* rename() fails on Windows when the target exists */
+#endif
  rename(old,new);
 }
 
@@ -499,6 +513,7 @@ char *old,*new;
  int c;
  /*  printf("Appending old=%s new=%s\n",old,new); */
  fo=fopen(old,"r");
+ if(fo==NULL)return; /* nothing to append (AUTO wrote no restart data) */
  fn=fopen(new,"r");
  if(fn==NULL){
      fclose(fo);
@@ -535,11 +550,13 @@ void close_auto(flg)  /* labels compatible with A2K  */
      int flg;
 {
   char string[1000];
-  /*    if(fp8_is_open){
-      fclose(fp8);
-      fp8_is_open=0;
-    }
-  */
+  /* fort.8 must be closed before it is renamed or appended: Windows cannot
+     rename an open file, and POSIX would leave the open stream pointing at
+     the renamed file */
+  if(fp8_is_open){
+    fclose(fp8);
+    fp8_is_open=0;
+  }
   if(flg==0) {/*Overwrite*/
     sprintf(string,"%s.b",this_auto_file);
     renamef(fort7,string);
@@ -547,7 +564,10 @@ void close_auto(flg)  /* labels compatible with A2K  */
     renamef(fort9,string);
 
     sprintf(string,"%s.s",this_auto_file);
-    renamef(fort8,string);
+    if(auto_append_s) /* new start, diagram kept: keep the earlier restart data */
+      appendf(fort8,string);
+    else
+      renamef(fort8,string);
   }
   else {/*APPEND*/
     sprintf(string,"%s.b",this_auto_file);
@@ -579,12 +599,14 @@ void create_auto_file_name()
   dname = (char*)dirname(dirc);
   
   char* HOME = getenv("HOME");
+
   if (HOME == NULL)
   {
   	HOME = dname;
   }
  
   sprintf(this_auto_file,"%s/%s",HOME,bname);
+
 }
   
 void open_auto(flg) /* compatible with new auto */
@@ -616,15 +638,106 @@ void open_auto(flg) /* compatible with new auto */
     sprintf(string,"%s.s",this_auto_file);
     copyf(string,fort3);
   }
-
+  /* bname and dname pointed into these copies; they are not used again */
+  free(basec);
+  free(dirc);
 }
 
 /* MAIN Running routine  Assumes that Auto structure is set up */
+
+extern int DelayFlag;
+int dde_po_run(void);
+int dde_po_hopf_run(void);
+int dde_po_extend_run(void);
+int dde_po_pd_run(void);
+int dde_po_fold2_run(void);
+int dde_po_pd2_run(void);
+int dde_po_tr2_run(void);
+int dde_po_get_orbit(int ibr,int lab,double per,int maxrows,int *nrow,double **ts,double **us);
+extern int MAXSTOR;
+/* If AUTO stopped with a parameter that is NaN or infinite, or far outside
+   the Par min/max window (AUTO checks the window only after a step, so it
+   can be overshot by about a step but not by more than the window itself),
+   put back the values the model had before the run.  Otherwise the model is
+   left at the last point, as it always was. */
+static void restore_auto_params(int n,const double *saved)
+{
+  int i,bad=0;
+  double lo=Auto.rl0,hi=Auto.rl1,w,x;
+  if(lo>hi){x=lo;lo=hi;hi=x;}
+  w=hi-lo;
+  for(i=0;i<n;i++){
+    x=constants[Auto_index_to_array[i]];
+    if(!isfinite(x)){bad=1;break;}
+    if(i==Auto.icp1&&(x<lo-w||x>hi+w)){bad=1;break;}
+  }
+  if(!bad)return;
+  for(i=0;i<n;i++)
+    constants[Auto_index_to_array[i]]=saved[i];
+  evaluate_derived();
+  redo_all_fun_tables();
+  plintf("AUTO ended with a parameter outside its range or not finite: parameters restored to their values before the run\n");
+}
 
 void do_auto(iold,isave,itp)
      int iold,isave;
      int itp;
 {
+      int i_par,npar_saved;
+      double par_saved[8];
+      /* AUTO evaluates delayed arguments as the steady state x(t-tau)=x(t)
+         (see func() in autpp.c).  That is right for equilibria and their
+         fold curves, but periodic orbits, BVPs and homoclinics of a delay
+         equation need genuine delayed arguments, which AUTO's collocation
+         code does not provide (yet). */
+      if(DelayFlag&&Auto.ips!=1){
+        /* periodic orbits of a delay equation, started from the last simulation:
+           dde_po.c / dde_po_xpp.c (not AUTO's collocation) */
+        /* a grabbed Hopf point of a steady state branch (Auto.irs is its label) */
+        if(Auto.ips==2&&AutoTwoParam==0&&Auto.irs>0&&
+           (Auto.itp%10==3||abs(Auto.itp/10)==3)){
+          dde_po_hopf_run();
+          redraw_params();
+          return;
+        }
+        /* Two-parameter continuation of a fold (LP) of cycles */
+        if(Auto.ips==2&&AutoTwoParam==LPP2&&Auto.irs>0&&grabpt.ibr<0&&grabpt.itp%10==5){
+          dde_po_fold2_run();
+          redraw_params();
+          return;
+        }
+        /* Two-parameter continuation of a torus (TR) point of cycles */
+        if(Auto.ips==2&&AutoTwoParam==TR2&&Auto.irs>0&&grabpt.ibr<0&&grabpt.itp%10==8){
+          dde_po_tr2_run();
+          redraw_params();
+          return;
+        }
+        /* Two-parameter continuation of a period doubling (PD) of cycles */
+        if(Auto.ips==2&&AutoTwoParam==PD2&&Auto.irs>0&&grabpt.ibr<0&&grabpt.itp%10==7){
+          dde_po_pd2_run();
+          redraw_params();
+          return;
+        }
+        /* Run -> Doubling on a PD point: follow the period-doubled branch */
+        if(Auto.ips==2&&AutoTwoParam==0&&Auto.irs>0&&grabpt.ibr<0&&Auto.isw==-1){
+          dde_po_pd_run();
+          redraw_params();
+          return;
+        }
+        /* Extend from a labeled point of a delay periodic branch (its orbit is kept in memory) */
+        if(Auto.ips==2&&AutoTwoParam==0&&Auto.irs>0&&grabpt.ibr<0){
+          dde_po_extend_run();
+          redraw_params();
+          return;
+        }
+        if(Auto.ips==2&&NewPeriodFlag==1&&Auto.irs==0&&AutoTwoParam==0){
+          dde_po_run();
+          redraw_params();
+          return;
+        }
+        err_msg("AUTO cannot yet continue this kind of solution of a delay equation (only Start -> Periodic from a simulation or a Hopf point of a steady state, and Extend or Doubling of such a branch)");
+        return;
+      }
       redraw_auto_menus();
       
     set_auto(); /* this sets up all the continuation initialization 
@@ -633,6 +746,23 @@ void do_auto(iold,isave,itp)
 		*/
  
     open_auto(iold); /* this copies the relevant files .s  to fort.3 */
+    /* A new start (nothing copied to fort.3) whose diagram is kept: fort.3 is
+       empty, so AUTO would number its labels and branch from 1 again and the
+       new .s would overwrite the restart data of the points already in the
+       diagram.  Number after the diagram's own and keep its restart data. */
+    auto_append_s=0;
+    auto_lab_floor=0;
+    auto_br_floor=0;
+    if(iold==NO_OPEN_3&&NBifs>1){
+      diagram_max_ids(&auto_lab_floor,&auto_br_floor);
+      auto_append_s=1;
+    }
+    /* AUTO writes each trial parameter value into the model and leaves the
+       last one there; remember the values the model had */
+    npar_saved=NAutoPar;
+    if(npar_saved>8)npar_saved=8;
+    for(i_par=0;i_par<npar_saved;i_par++)
+      par_saved[i_par]=constants[Auto_index_to_array[i_par]];
     go_go_auto(); /* this complets the initialization and calls the 
                       main routines 
 		  */
@@ -641,6 +771,10 @@ void do_auto(iold,isave,itp)
     close_auto(isave); /* this copies fort.8 to the .s file and other 
                           irrelevant stuff 
 		       */
+    auto_append_s=0;
+    auto_lab_floor=0;
+    auto_br_floor=0;
+    restore_auto_params(npar_saved,par_saved);
     
     if(RestartLabel!=0){
       printf("RestartLabel=%d itp=%d ips=%d nfpar=%d ilp=%d isw=%d isp=%d A2p=%d \n",RestartLabel,Auto.itp, Auto.ips,Auto.nfpar,Auto.ilp,Auto.isw,Auto.isp,AutoTwoParam);
@@ -649,6 +783,7 @@ void do_auto(iold,isave,itp)
       do_auto(iold,isave, Auto.itp);
       
     }
+     if(classify_cycle_ends()>0&&Auto.exist)redraw_diagram();   /* a branch of orbits whose period is growing: SNIC or homoclinic? */
      ping();
       redraw_params();
 }
@@ -657,6 +792,7 @@ void do_auto(iold,isave,itp)
 void set_auto() /* Caution - need to include NICP here */
 {
   NAutoUzr=Auto.nper;
+  printf("%d %d %d \n",Auto.nfpar,Auto.icp1,Auto.icp2);
   init_auto(NODE,Auto.nfpar,Auto.nbc,Auto.ips,Auto.irs,Auto.ilp,Auto.ntst,Auto.isp,
 	    Auto.isw,Auto.nmx,Auto.npr,Auto.ds,Auto.dsmin,
 	    Auto.dsmax,Auto.rl0,Auto.rl1,Auto.a0,Auto.a1,Auto.icp1,
@@ -762,9 +898,9 @@ void auto_num_par()
 {
   static char *n[]={"Ntst","Nmax","NPr","Ds","Dsmin","Ncol","EPSL",
 		    "Dsmax","Par Min","Par Max","Norm Min","Norm Max",
-                    "EPSU","EPSS","IAD","MXBF","IID","ITMX","ITNW","NWTN","IADS"};
+                    "EPSU","EPSS","IAD","MXBF","IID","ITMX","ITNW","NWTN","IADS","SuppBP"};
   int status;
-  char values[21][MAX_LEN_SBOX];
+  char values[22][MAX_LEN_SBOX];
   sprintf(values[0],"%d",Auto.ntst);
   sprintf(values[1],"%d",Auto.nmx);
   sprintf(values[2],"%d",Auto.npr);
@@ -785,10 +921,11 @@ void auto_num_par()
   sprintf(values[17],"%d",aauto.itmx);
   sprintf(values[18],"%d",aauto.itnw);
   sprintf(values[19],"%d",aauto.nwtn);
-  sprintf(values[20],"%d",aauto.iads); 
+  sprintf(values[20],"%d",aauto.iads);
+  sprintf(values[21],"%d",SuppressBP); 
 
   
-  status=do_string_box(21,7,3,"AutoNum",n,values,25);
+  status=do_string_box(22,7,4,"AutoNum",n,values,25);
   if(status!=0){
     Auto.ntst=atoi(values[0]);
     Auto.nmx=atoi(values[1]);
@@ -810,7 +947,8 @@ void auto_num_par()
     aauto.itmx=atoi(values[17]);
     aauto.itnw=atoi(values[18]);
     aauto.nwtn=atoi(values[19]);
-    aauto.iads=atoi(values[20]); 
+    aauto.iads=atoi(values[20]);
+    SuppressBP=atoi(values[21]);
 
     
   }
@@ -1133,7 +1271,7 @@ void add_ps_point(par,per,uhigh,ulow,ubar,a,type,flg,lab,npar,icp1,icp2,flag2,
 
     if(PS_Color){
       set_linestyle(1);
-      if(flag2>0)pscolset2(flag2);
+      if(flag2>0){pscolset2(flag2);if(flag2==HB2&&METHOD!=DISCRETE&&hopf_curve_sign(par,ubar,icp1,icp2)>0)set_linestyle(HB_sub_color-19);}
     }
     else 
       set_linestyle(8);
@@ -1148,7 +1286,7 @@ void add_ps_point(par,per,uhigh,ulow,ubar,a,type,flg,lab,npar,icp1,icp2,flag2,
     else
       {
 	pscolset2(flag2);
-      
+	if(flag2==HB2&&METHOD!=DISCRETE&&hopf_curve_sign(par,ubar,icp1,icp2)>0)set_linestyle(HB_sub_color-19);
       }
     line_abs((float)x,(float)y1,(float)Auto.lastx,(float)Auto.lasty);
     break;
@@ -1223,6 +1361,37 @@ int check_plot_type(int flag2,int icp1, int icp2)
   return 1;
 
 } 
+/* The lines through a codim-2 point that was selected in the table (see codim2.c) */
+static int c2_cross_on=0,c2_cicp1=0,c2_cicp2=0;
+static double c2_cx=0.0,c2_cy=0.0;
+
+void codim2_set_cross(double x,double y,int icp1,int icp2)
+{
+  c2_cross_on=1;
+  c2_cx=x;
+  c2_cy=y;
+  c2_cicp1=icp1;
+  c2_cicp2=icp2;
+  if(Auto.exist&&Auto.plot==P_P)redraw_diagram();   /* redraws the diagram and then the lines */
+}
+
+void codim2_cross_off(void)
+{
+  c2_cross_on=0;
+}
+
+void codim2_draw_cross(void)
+{
+  if(!c2_cross_on||!Auto.exist||Auto.plot!=P_P)return;
+  if(Auto.icp1!=c2_cicp1||Auto.icp2!=c2_cicp2)return;
+  if(c2_cx<Auto.xmin||c2_cx>Auto.xmax||c2_cy<Auto.ymin||c2_cy>Auto.ymax)return;
+  LineWidth(1);
+  autocol(0);
+  auto_line(c2_cx,Auto.ymin,c2_cx,Auto.ymax);
+  auto_line(Auto.xmin,c2_cy,Auto.xmax,c2_cy);
+  refreshdisplay();
+}
+
 /* main plotting code  */ 
 void add_point(par,per,uhigh,ulow,ubar,a,type,flg,lab,npar,icp1,icp2,icp3,icp4,flag2,
 	  evr,evi)
@@ -1232,6 +1401,10 @@ void add_point(par,per,uhigh,ulow,ubar,a,type,flg,lab,npar,icp1,icp2,icp3,icp4,f
 {
   double x,y1,y2,par1,par2=0;
   int ix,iy1,iy2,type1=type;
+  int hbsign=0,hbgh=0;   /* first Lyapunov coefficient on a two-parameter Hopf curve: its sign (the colour of the curve) */
+  double hbfrac=0.0;
+  C2EVENT c2ev[C2_MAXEV];   /* codim-2 points found between the previous point and this one */
+  int c2n=0,c2i;
   char bob[5];
   sprintf(bob,"%d",lab);
   par1=par[icp1];
@@ -1259,6 +1432,14 @@ if(flag2>0&&Auto.plot!=P_P){ /* two parameter and not in two parameter plot, jus
 
  if((flag2>0)&&(Auto.plot==P_P))
    type1=CSEQ;
+ if(flag2==HB2&&Auto.plot==P_P&&METHOD!=DISCRETE&&icp1==Auto.icp1&&Auto.icp2==icp2)
+   hbgh=hopf_curve_point(flg==0,par,ubar,icp1,icp2,upar_names[AutoPar[icp1]],upar_names[AutoPar[icp2]],&hbsign,&hbfrac);
+ hbgh=0;   /* generalised Hopf points are found, and drawn, together with the others below */
+ if((flag2==HB2||flag2==LPE2)&&Auto.plot==P_P&&METHOD!=DISCRETE&&icp1==Auto.icp1&&Auto.icp2==icp2){
+   c2n=codim2_stream(flag2==HB2?C2_HB:C2_LP,flg==0,par,ubar,icp1,icp2,c2ev);
+   for(c2i=0;c2i<c2n;c2i++)
+     codim2_record(&c2ev[c2i],icp1,icp2,2.e-3*(Auto.xmax-Auto.xmin),2.e-3*(Auto.ymax-Auto.ymin));
+ }
  switch(type1){
   
   case CSEQ:
@@ -1267,7 +1448,7 @@ if(flag2>0&&Auto.plot!=P_P){ /* two parameter and not in two parameter plot, jus
     if(flag2>0&&Auto.icp2!=icp2)break;
     LineWidth(2);
     colset(type);
-    if(flag2>0)colset2(flag2);
+    if(flag2>0){colset2(flag2);if(hbsign>0)autocol(HB_sub_color);}
     auto_line(x,y1,Auto.lastx,Auto.lasty);
     autobw();
     break;
@@ -1277,7 +1458,7 @@ if(flag2>0&&Auto.plot!=P_P){ /* two parameter and not in two parameter plot, jus
     if(flag2>0&&Auto.icp2!=icp2)break;
     LineWidth(1);
         colset(type);
-	if(flag2>0)colset2(flag2);
+	if(flag2>0){colset2(flag2);if(hbsign>0)autocol(HB_sub_color);}
     auto_line(x,y1,Auto.lastx,Auto.lasty);
     autobw();
     break;
@@ -1286,7 +1467,7 @@ if(flag2>0&&Auto.plot!=P_P){ /* two parameter and not in two parameter plot, jus
     if(flag2>0&&Auto.icp2!=icp2)break;
     LineWidth(1);
         colset(type);
-	if(flag2>0)colset2(flag2);
+	if(flag2>0){colset2(flag2);if(hbsign>0)autocol(HB_sub_color);}
     if(chk_auto_bnds(ix,iy1))Circle(ix,iy1,3);
     if(chk_auto_bnds(ix,iy2))Circle(ix,iy2,3);
     autobw();
@@ -1296,7 +1477,7 @@ if(flag2>0&&Auto.plot!=P_P){ /* two parameter and not in two parameter plot, jus
     if(flag2>0&&Auto.icp2!=icp2)break;
     LineWidth(1);
         colset(type);
-	if(flag2>0)colset2(flag2);
+	if(flag2>0){colset2(flag2);if(hbsign>0)autocol(HB_sub_color);}
     if(chk_auto_bnds(ix,iy1))FillCircle(ix,iy1,3);
     if(chk_auto_bnds(ix,iy2))FillCircle(ix,iy2,3);
     autobw();
@@ -1312,11 +1493,25 @@ if(flag2>0&&Auto.plot!=P_P){ /* two parameter and not in two parameter plot, jus
 	if(chk_auto_bnds(ix,iy2)){
 	ALINE(ix-4,iy2,ix+4,iy2);
 	ALINE(ix,iy2-4,ix,iy2+4);}
-	if(chk_auto_bnds(ix,iy1))ATEXT(ix+8,iy1+8,bob); 
+	if(chk_auto_bnds(ix,iy1)){
+	  const char *be=branch_end_note(lab);   /* SNIC? or HOM? at the end of a branch of orbits */
+	  ATEXT(ix+8,iy1+8,bob);
+	  if(be!=NULL)ATEXT(ix+8,iy1+22,(char *)be);
+	}
       }
     }
   }
 
+  for(c2i=0;c2i<c2n;c2i++){   /* codim-2 points between the previous point and this one */
+    double xm=Auto.lastx+c2ev[c2i].frac*(x-Auto.lastx),ym=Auto.lasty+c2ev[c2i].frac*(y1-Auto.lasty);
+    int ixm=IXVal(xm),iym=IYVal(ym);
+    if(chk_auto_bnds(ixm,iym)){
+      LineWidth(1);
+      autocol(0);
+      FillCircle(ixm,iym,4);
+      ATEXT(ixm+8,iym-8,c2_names[c2ev[c2i].type]);
+    }
+  }
   Auto.lastx=x;
   Auto.lasty=y1;
    plot_stab(evr,evi,NODE);
@@ -1464,6 +1659,7 @@ void do_auto_win()
     Auto.exist=1;
     
   }
+
 }
 
 void load_last_plot(flg)
@@ -1547,6 +1743,7 @@ void init_auto_win()
   Auto.irs=0;
   Auto.ips=1;
   Auto.isp=1;
+    if(SuppressBP==1) Auto.isp=0;
   Auto.ilp=1;
   Auto.isw=1;
   Auto.nbc=NODE;
@@ -1936,7 +2133,8 @@ void auto_run()
     
   itp=grabpt.itp;
   itp1=itp%10;
-  itp2=itp/10;
+  itp2=abs(itp/10);
+  /* printf("%d %d %d\n",itp,itp1,itp2); */
   ips=Auto.ips;
   /*  printf(" ips=%d itp=%d itp1= %d itp2=%d\n",ips,itp,itp1,itp2); */
   if(itp1==3||itp2==3){  /* its a HOPF Point  */
@@ -2019,8 +2217,10 @@ void auto_branch_choice(ibr,ips)
   int ipsuse;
   ch=(char)auto_pop_up_list("Branch Pt",m,key,4,10,0,10,10,
 		       no_hint,Auto.hinttxt);
+
+
   if(ch=='s'){
-    if(ibr<0&&ips==2)
+       if(ibr<0&&ips==2)
       auto_switch_per();
     else 
       if(ips==4)
@@ -2097,6 +2297,7 @@ void auto_start_diff_ss()
   Auto.ilp=1;
   Auto.isw=1;
   Auto.isp=1;
+    if(SuppressBP==1) Auto.isp=0;
   Auto.nfpar=1;
   AutoTwoParam=0;
   do_auto(NO_OPEN_3,APPEND,Auto.itp);
@@ -2114,8 +2315,10 @@ void auto_start_at_bvp()
   Auto.itp=0;
   Auto.ilp=1;
   Auto.isw=1;
-  Auto.isp=2;
 
+  Auto.isp=2;
+  if(SuppressBP==1) Auto.isp=0;
+    
   Auto.nfpar=1;
   AutoTwoParam=0;
   NewPeriodFlag=2;
@@ -2135,6 +2338,7 @@ void auto_start_at_per()
   Auto.isw=1;
 
   Auto.isp=2;
+    if(SuppressBP==1) Auto.isp=0;
   Auto.nfpar=1;
   AutoTwoParam=0;
   NewPeriodFlag=1;
@@ -2151,10 +2355,6 @@ void auto_new_ss()
 
   if(NBifs>1){
     ans=reset_auto();
-    if ((ans!=0) || (ans!=1))
-    {
-       plintf("Boolean response expected.\n");	
-    }
    /* if(ans==0){
       opn=OPEN_3;
       cls=APPEND;
@@ -2167,6 +2367,7 @@ void auto_new_ss()
   Auto.ilp=1;
   Auto.isw=1;
   Auto.isp=1;
+      if(SuppressBP==1) Auto.isp=0;;
   Auto.nfpar=1;
    AutoTwoParam=0;
   do_auto(opn,cls,Auto.itp);
@@ -2180,10 +2381,6 @@ void auto_new_discrete()
   NewPeriodFlag=0;
   if(NBifs>1){
     ans=reset_auto();
-    if ((ans!=0) || (ans!=1))
-    {
-       plintf("Boolean response expected.\n");	
-    }
    /* if(ans==0){
       opn=OPEN_3;
       cls=APPEND;
@@ -2196,6 +2393,7 @@ void auto_new_discrete()
   Auto.ilp=1;
   Auto.isw=1;
   Auto.isp=1;
+    if(SuppressBP==1) Auto.isp=0;
   Auto.nfpar=1;
    AutoTwoParam=0; 
   do_auto(opn,cls,Auto.itp);
@@ -2217,7 +2415,7 @@ void auto_extend_ss()
   
   if (isinf(grabpt.per))
   {
-  	respond_box("Okay","Can't continue infinite period Hopf!");
+  	respond_box("OK","Can't continue infinite period Hopf!");
   	return;
   } 
   
@@ -2231,8 +2429,32 @@ void auto_extend_ss()
   if(METHOD==DISCRETE)
     Auto.ips=-1;
   Auto.isp=1;
+    if(SuppressBP==1) Auto.isp=0;
+    
   AutoTwoParam=0;
   do_auto(OPEN_3,APPEND,Auto.itp);
+}
+
+/* A saddle found at the end of a branch of periodic orbits, offered to Run, Homoclinic: it is both the left and the right
+   fixed point, and the dimensions of its unstable and stable manifolds are what the dialog will start from */
+void auto_prefill_homoclinic(const double *x,int nu,int ns)
+{
+  int i;
+  for(i=0;i<NODE&&i<100;i++){homo_l[i]=x[i];homo_r[i]=x[i];}
+  xAuto.nunstab=nu;
+  xAuto.nstab=ns;
+}
+
+/* The same as File, Clear grab, so that Run offers the choices for starting a new calculation (Steady state, Periodic,
+   Homoclinic, ...) and not those for the grabbed point.  The cross that marked the grabbed point is erased. */
+void auto_clear_grab(void)
+{
+  int had=grabpt.flag;
+  grabpt.flag=0;
+  if(Auto.exist){
+    redraw_auto_menus();
+    if(had)redraw_diagram();
+  }
 }
 
 int get_homo_info(int flg,int *nun,int *nst,double *ul, double *ur)
@@ -2368,7 +2590,7 @@ void auto_start_at_homoclinic()
   if(HomoFlag==2)
     xAuto.iequib=-2;
   flag=get_homo_info(HomoFlag,&xAuto.nunstab,&xAuto.nstab,homo_l,homo_r);
-  if(flag)do_auto(opn,close,Auto.itp);
+  if(flag>0)do_auto(opn,cls,Auto.itp);
 
   
 }
@@ -2390,7 +2612,7 @@ void auto_new_per() /* same for extending periodic  */
   
   if (isinf(grabpt.per))
   {
-  	respond_box("Okay","Can't continue infinite period Hopf.");
+  	respond_box("OK","Can't continue infinite period Hopf.");
   	return;
   } 	
       TypeOfCalc=PE1;
@@ -2401,6 +2623,7 @@ void auto_new_per() /* same for extending periodic  */
   Auto.ilp=1;
   Auto.isw=1; /* -1 */
   Auto.isp=2;
+    if(SuppressBP==1) Auto.isp=0;
   Auto.ips=2;
     AutoTwoParam=0;
   do_auto(OPEN_3,APPEND,Auto.itp);
@@ -2415,6 +2638,7 @@ void auto_extend_bvp() /* extending bvp */
   Auto.ilp=1;
   Auto.isw=1;
   Auto.isp=2;
+    if(SuppressBP==1) Auto.isp=0;
   Auto.ips=4;
     AutoTwoParam=0;
   do_auto(OPEN_3,APPEND,Auto.itp);
@@ -2432,6 +2656,7 @@ void auto_switch_per()
   Auto.ilp=1;
   Auto.isw=-1;
   Auto.isp=2;
+    if(SuppressBP==1) Auto.isp=0;
   Auto.ips=2;
   AutoTwoParam=0;
   do_auto(OPEN_3,APPEND,Auto.itp);
@@ -2446,6 +2671,7 @@ void auto_switch_bvp()
   Auto.ilp=1;
   Auto.isw=-1;
   Auto.isp=2;
+    if(SuppressBP==1) Auto.isp=0;
   Auto.ips=4;
   AutoTwoParam=0;
   do_auto(OPEN_3,APPEND,Auto.itp);
@@ -2453,6 +2679,7 @@ void auto_switch_bvp()
 
 void auto_switch_ss()
 {
+
       TypeOfCalc=EQ1;
   Auto.irs=grabpt.lab;
   Auto.itp=grabpt.itp;
@@ -2460,6 +2687,7 @@ void auto_switch_ss()
   Auto.ilp=1;
   Auto.isw=-1;
   Auto.isp=1;
+    if(SuppressBP==1) Auto.isp=0;
   Auto.ips=1;
   if(METHOD==DISCRETE)
     Auto.ips=-1;
@@ -2597,7 +2825,7 @@ void auto_2p_hopf()
   
   if (isinf(grabpt.per))
   {
-  	respond_box("Okay","Can't continue infinite period Hopf.");
+  	respond_box("OK","Can't continue infinite period Hopf.");
   	return;
   } 
   
@@ -2628,6 +2856,7 @@ void auto_period_double()
   Auto.isw=-1;
   TypeOfCalc=PE1;
   Auto.isp=2;
+    if(SuppressBP==1) Auto.isp=0;
   Auto.ips=2;
   AutoTwoParam=0;
   do_auto(OPEN_3,APPEND,Auto.itp);
@@ -2659,6 +2888,32 @@ void load_auto_orbit()
    
   if((ibr>0&&(Auto.ips!=4)&&(Auto.ips!=3)&&(Auto.ips!=9))||flag==0)return; 
    /* either nothing grabbed or just a fixed point and that is already loaded */
+  if(ibr<0&&DelayFlag){
+    /* periodic orbits of a delay equation are not in AUTO's file (labels would point to other
+       orbits): the delay periodic orbit solver keeps its own copies */
+    double *ts=NULL,*us=NULL;
+    int nr=0;
+    if(!dde_po_get_orbit(ibr,lab,per,MAXSTOR-1,&nr,&ts,&us)){
+      auto_err("The orbit of this point is not stored (delay periodic orbits are kept for the current session only)");
+      return;
+    }
+    x=&MyData[0];
+    for(i=0;i<nr;i++){
+      storage[0][i]=ts[i]*per;
+      for(j=0;j<NODE;j++){
+	storage[j+1][i]=us[i*NODE+j];
+	x[j]=us[i*NODE+j];
+      }
+      extra(x,(double)storage[0][i],NODE,NEQ);
+      for(j=NODE;j<NEQ;j++)storage[j+1][i]=(float)x[j];
+    }
+    storind=nr;
+    refresh_browser(nr);
+    if(load_all_labeled_orbits==2)clr_all_scrns();
+    drw_all_scrns();
+    free(ts);free(us);
+    return;
+  }
   sprintf(string,"%s.s",this_auto_file);
   fp=fopen(string,"r");
   if(fp==NULL){
@@ -2715,7 +2970,7 @@ void save_auto()
   /* XGetInputFocus(display,&w,&rev); */
   
   sprintf(filename,"%s.auto",basename(this_auto_file));
-  /* status=get_dialog("Save Auto","Filename",filename,"Ok","Cancel",60);
+  /* status=get_dialog("Save Auto","Filename",filename,"OK","Cancel",60);
   XSetInputFocus(display,w,rev,CurrentTime);
   */
   status=file_selector("Save Auto",filename,"*.auto");
@@ -2742,10 +2997,10 @@ void save_auto_numerics(fp)
    fprintf(fp,"%d ",AutoPar[i]);
   fprintf(fp,"%d\n",NAutoUzr);
   for(i=0;i<9;i++)
-    fprintf(fp,"%g %d\n",outperiod[i],UzrPar[i]);
+    fprintf(fp,"%.17g %d\n",outperiod[i],UzrPar[i]);
  fprintf(fp,"%d %d %d \n",Auto.ntst,Auto.nmx,Auto.npr);
- fprintf(fp,"%g %g %g \n",Auto.ds,Auto.dsmin,Auto.dsmax);
- fprintf(fp,"%g %g %g %g\n",Auto.rl0,Auto.rl1,Auto.a0,Auto.a1);
+ fprintf(fp,"%.17g %.17g %.17g \n",Auto.ds,Auto.dsmin,Auto.dsmax);
+ fprintf(fp,"%.17g %.17g %.17g %.17g\n",Auto.rl0,Auto.rl1,Auto.a0,Auto.a1);
  fprintf(fp,"%d %d %d %d %d %d %d\n",aauto.iad,aauto.mxbf,aauto.iid,aauto.itmx,aauto.itnw,aauto.nwtn,aauto.iads);
 }
 
@@ -2778,7 +3033,7 @@ void load_auto_numerics(fp)
 void save_auto_graph(fp)
      FILE *fp;
 {
-  fprintf(fp,"%g %g %g %g %d %d \n",Auto.xmin,Auto.ymin,Auto.xmax,Auto.ymax,
+  fprintf(fp,"%.17g %.17g %.17g %.17g %d %d \n",Auto.xmin,Auto.ymin,Auto.xmax,Auto.ymax,
 	Auto.var,Auto.plot);
 }
 
@@ -2842,6 +3097,22 @@ int noinfo(s)  /* get rid of any blank lines  */
   return(1);
 }
 
+/* A saved diagram does not say which two parameters its two-parameter plot used, but every point of a
+   two-parameter curve records them (icp1, icp2) in its own entry.  So nothing has to be added to the file, which
+   other programs also read.  Use those of the last such point, that is, of the latest run. */
+static void infer_two_par_axes(void)
+{
+  DIAGRAM *d=bifd,*last=NULL;
+  while(d!=NULL){
+    if(d->nfpar==2&&d->flag2>0&&d->icp1!=d->icp2)last=d;
+    d=d->next;
+  }
+  if(last!=NULL&&Auto.plot==P_P){
+    Auto.icp1=last->icp1;
+    Auto.icp2=last->icp2;
+  }
+}
+
 void load_auto()
 {
 
@@ -2874,6 +3145,9 @@ void load_auto()
   }
   make_q_file(fp);
   fclose(fp);
+  infer_two_par_axes();
+  classify_cycle_ends();
+  if(Auto.exist)redraw_diagram();
 }
 
 int move_to_label(mylab,nrow,ndim,fp)
@@ -2917,11 +3191,15 @@ void auto_file()
 {
  
   static char *m[]={"Import orbit","Save diagram","Load diagram","Postscript","SVG",
-		    "Reset diagram","Clear grab","Write pts","All info","init Data","Toggle redraw","auto raNge","sElect 2par pt","draw laBled","lOad branch"};
-  static  char key[]="islpvrcwadtnebo";
+		    "Reset diagram","Clear grab","Write pts","All info","init Data","Toggle redraw","auto raNge","sElect 2par pt","draw laBled","lOad branch","codiM-2 table"};
+  static  char key[]="islpvrcwadtnebom";
   char ch;
-  ch=(char)auto_pop_up_list("File",m,key,15,15,0,10,10,afile_hint,
+  ch=(char)auto_pop_up_list("File",m,key,16,16,0,10,10,afile_hint,
 		       Auto.hinttxt);
+  if(ch=='m'){
+    codim2_open();
+    return;
+  }
   if(ch=='i'){
     load_auto_orbit();
     return;

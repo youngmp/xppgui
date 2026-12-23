@@ -1,4 +1,5 @@
 #include "gear.h"
+#include "del_stab.h"
 #include "ggets.h"
 #include "menudrive.h"
 #include "eig_list.h"
@@ -6,8 +7,9 @@
 #include "flags.h"
 #include "integrate.h"
 #include "abort.h"
+#include "mapview.h"
 
-#include <stdlib.h> 
+#include "stdfix.h" 
 #include <math.h>
 #include <stdio.h>
 #include "xpplim.h"
@@ -16,11 +18,13 @@ int UnstableManifoldColor=5;
 int StableManifoldColor=8;
 double ndrand48();
 extern int (*rhs)();
-
+extern int Xup;
 
 extern double DELTA_T;
 extern int METHOD;
 extern int ENDSING,PAR_FOL,SHOOT,PAUSER;
+extern int DelayFlag,del_stab_flag,NDelay;
+extern double delay_list[];
 
 extern int NODE;
 extern int NFlags;
@@ -29,7 +33,7 @@ int ShootICFlag;
 int ShootIndex;
 int ShootType[8];
 int gear_pivot[MAXODE];
-
+extern int storind,STORFLAG;
 
 
 double amax(/* double,double */);
@@ -50,6 +54,7 @@ double pertst[7][2][3]={{{2,3,1},{2,12,1}},
 			{{1,1,1},{87.97,1,.0139}}};
 
 
+void write_mybrowser_data();
 
 void silent_fixpt(double *x,double eps,double err,double big,int maxit,int n,
 	     double *er,double *em,int *ierr)
@@ -116,6 +121,26 @@ void silent_fixpt(double *x,double eps,double err,double big,int maxit,int n,
 
 
 /* main fixed point finder */ 
+/* While a slider is dragged with the equilibrium switch on, do_sing is run
+   over and over.  SlideEqQuiet turns the modal error boxes (and beeps) into a
+   short note in the message line, so a missing equilibrium does not trap
+   the person in dialogs. */
+int SlideEqQuiet=0;
+void bottom_msg(int line,char *msg);
+static void sing_msg(char *msg)
+{
+  if(SlideEqQuiet)bottom_msg(2,msg);
+  else err_msg(msg);
+}
+
+/* Which invariant sets do_sing draws.  Normally both; the all-equilibria
+   code turns the stable ones (the separatrices of saddles) off unless they
+   are asked for, since there can be many saddles. */
+int SingDrawStable=1,SingDrawUnstable=1;
+/* The strong stable manifold of a stable node (the direction it is approached along most quickly) is a separate
+   switch from the stable manifold of a saddle: the all-equilibria code turns it off unless it is asked for. */
+int SingDrawStrongStable=1,SingDrawStrongUnstable=1;   /* likewise the strong unstable manifold of an unstable node */
+
 void do_sing(x,eps, err,big,maxit, n,ierr,stabinfo)
 double *x,eps, err, big;
 float *stabinfo;
@@ -136,7 +161,7 @@ int maxit, n,*ierr;
  kmem=n*(2*n+5)+50;
  if((work=(double *)malloc(sizeof(double)*kmem))==NULL)
  {
-  err_msg("Insufficient core ");
+  sing_msg("Insufficient core ");
   return;
  }
  ShootICFlag=0;
@@ -151,7 +176,7 @@ int maxit, n,*ierr;
  if(*ierr!=0)
  {
   free(work);
-  err_msg("Could not converge to root");
+  sing_msg("Could not converge to root");
   for(i=0;i<n;i++)x[i]=old_x[i];
   return;
  }
@@ -175,7 +200,7 @@ int maxit, n,*ierr;
  eigen(n,work,eval,ework,ierr);
  if(*ierr!=0)
  {
-  err_msg("Could not compute eigenvalues");
+  sing_msg("Could not compute eigenvalues");
   free(work);
   return;
  }
@@ -263,7 +288,7 @@ if(!PAR_FOL)
   {
    oldt=DELTA_T;
   
-   if(rp==1)
+   if(rp==1&&SingDrawUnstable)
    {
      /* plintf(" One real positive -- pos=%d lam=%g \n",pose,eval[2*pose]); */
      /*     for(i=0;i<n*n;i++)printf(" w=%g o=%g \n",work[i],oldwork[i]); */
@@ -279,23 +304,28 @@ if(!PAR_FOL)
 
      }
      else
-     err_msg("Failed to compute eigenvector");
+     sing_msg("Failed to compute eigenvector");
    }
-   if(rn==1)
+   if(rn==1&&SingDrawStable)
    {
      
      get_evec(work,oldwork,b,bp,n,maxit,err,ipivot,eval[2*nege],ierr);
      if(*ierr==0)
      {
+       if(METHOD==0){
+	 /* maps cannot be run backwards: use the inverse-free algorithm */
+	 map_stable_manifold(x,eval[2*nege],b,n);
+       } else {
         change_current_linestyle(StableManifoldColor,&oldcol);
 	pr_evec(x,b,n,pr,eval[2*nege],-1);
       DELTA_T=-fabs(DELTA_T);
       shoot(bp,x,b,1);
       shoot(bp,x,b,-1);
         change_current_linestyle(oldcol,&dummy);
+       }
      }
      else
-     err_msg("Failed to compute eigenvector");
+     sing_msg("Failed to compute eigenvector");
    }
     DELTA_T=oldt;
   }
@@ -316,7 +346,7 @@ if(!PAR_FOL)
        oldt=DELTA_T;
             
       
-	 if((rp>1)&&(bpos>=0)) /* then there is a strong unstable */
+	 if((rp>1)&&(bpos>=0)&&SingDrawStrongUnstable) /* then there is a strong unstable */
 	 {
 	   plintf("strong unstable %g \n",bigpos);
 	   get_evec(work,oldwork,b,bp,n,maxit,err,ipivot,bigpos,ierr);
@@ -331,10 +361,10 @@ if(!PAR_FOL)
 	       
 	     }
 	   else
-	     err_msg("Failed to compute eigenvector");   
+	     sing_msg("Failed to compute eigenvector");   
 	 }
 	 
-     if((rn>1)&&(bneg>=0)) /* then there is a strong stable */
+     if((rn>1)&&(bneg>=0)&&SingDrawStrongStable) /* then there is a strong stable */
 	 {
 	   plintf("strong stable %g \n",bigneg);
 	   get_evec(work,oldwork,b,bp,n,maxit,err,ipivot,bigneg,ierr);
@@ -348,7 +378,7 @@ if(!PAR_FOL)
 	       change_current_linestyle(oldcol,&dummy);
 	     }
 	   else
-	     err_msg("Failed to compute eigenvector");
+	     sing_msg("Failed to compute eigenvector");
     
 
 	 }
@@ -362,6 +392,46 @@ if(!PAR_FOL)
  return;
 }
 
+void save_batch_shoot()
+{
+int i,k,type,oldcol,dummy;
+  double x[MAXODE],olddt;
+  char name[256];
+  FILE *fp;
+  if(ShootIndex<1)return;
+  olddt=DELTA_T;
+  STORFLAG=1;
+  for(k=0;k<ShootIndex;k++){
+    for(i=0;i<NODE;i++)
+      x[i]=ShootIC[k][i];
+      
+    type=ShootType[k];
+    if(type>0){
+ 
+       DELTA_T=fabs(DELTA_T);
+       usual_integrate_stuff(x);
+       sprintf(name,"UM%d.dat",k);
+
+       fp=fopen(name,"w");
+       write_mybrowser_data(fp);
+       fclose(fp);
+    }
+    if(type<0){
+ 
+       DELTA_T=-fabs(DELTA_T);
+       usual_integrate_stuff(x);
+       sprintf(name,"SM%d.dat",k);
+
+       fp=fopen(name,"w");
+       write_mybrowser_data(fp);
+       fclose(fp);
+ 
+    }
+  }
+  DELTA_T=olddt;
+
+
+}
 void shoot_this_now() /* this uses the current labeled saddle point stuff to integrate */
 {
   int i,k,type,oldcol,dummy;
@@ -408,16 +478,52 @@ void do_sing_info(x,eps, err,big,maxit, n,er,em,ierr)
  double real,imag;
  double bigpos=-1e10,bigneg=1e10;
 
+ /* Delay equation: equilibria and the roots of the characteristic
+    equation (the ODE code below would read the integration history). */
+ if(DelayFlag){
+   double *wk,*coefd=NULL,*evs;
+   int nun=0,nref=0,nr;
+   for(i=0;i<n;i++)old_x[i]=x[i];
+   wk=(double *)malloc(sizeof(double)*(n*(2*n+5)+50));
+   if(wk==NULL){*ierr=1;return;}
+   del_stab_flag=0;
+   rooter(x,err,eps,big,wk,ierr,maxit,n);
+   free(wk);
+   if(*ierr!=0){
+     del_stab_flag=1;
+     for(i=0;i<n;i++)x[i]=old_x[i];
+     return;
+   }
+   if(delay_char_coef(x,n,eps,&coefd)<0.0){del_stab_flag=1;*ierr=1;return;}
+   del_stab_flag=1;
+   evs=(double *)malloc(2*n*sizeof(double));
+   if(evs==NULL){free(coefd);*ierr=1;return;}
+   nr=delay_spectrum(coefd,delay_list,n,NDelay,n,evs,&nun,&nref,600);
+   free(coefd);
+   if(nr<=0){free(evs);*ierr=1;return;}
+   for(i=0;i<n;i++){
+     j=(i<nr)?i:nr-1;
+     er[i]=evs[2*j];
+     em[i]=evs[2*j+1];
+   }
+   if(nun>0&&er[n-1]<0.0)eq_symb(x,1);
+   else if(nun>0)eq_symb(x,0);
+   else eq_symb(x,3);
+   free(evs);
+   *ierr=0;
+   return;
+ }
  /* float xl[MAXODE]; */
  kmem=n*(2*n+5)+50;
  if((work=(double *)malloc(sizeof(double)*kmem))==NULL)
  {
-   /* err_msg("Insufficient core "); */
+   /* printf("Insufficient core \n");  */
   return;
  }
+
  ShootICFlag=0;
  ShootIndex=0;
- for(i=0;i<n;i++)old_x[i]=x[i];
+ for(i=0;i<n;i++){old_x[i]=x[i];}
  oldwork=work+n*n;
  eval=oldwork+n*n;
  b=eval+2*n;
@@ -528,7 +634,7 @@ void do_sing_info(x,eps, err,big,maxit, n,er,em,ierr)
      {
        pr_evec(x,b,n,pr,eval[2*pose],1);
 
-
+ 
      }
 
    }
@@ -542,7 +648,7 @@ void do_sing_info(x,eps, err,big,maxit, n,er,em,ierr)
      if(*ierr==0)
      {
        pr_evec(x,b,n,pr,eval[2*nege],-1);
-     
+
      }
    
      
@@ -1031,26 +1137,29 @@ int *ierr,maxit, n;
  dely=y+n;
  iter=0;
  *ierr=0;
+ 
  while(1)
  {
-  ch=my_abort();
+   if(Xup){
+     ch=my_abort();
  
-  {
+     {
   
-   if(ch==27)
-   {
-    *ierr=1;
-    return;
-    }
-   if(ch=='/')
-   {
-    *ierr=1;
-    ENDSING=1;
-    return;
+       if(ch==27)
+	 {
+	   *ierr=1;
+	   return;
+	 }
+       if(ch=='/')
+	 {
+	   *ierr=1;
+	   ENDSING=1;
+	   return;
+	 }
+       if(ch=='p')PAUSER=1;
+     }
    }
-   if(ch=='p')PAUSER=1;
-  }
-
+ 
   getjac(x,y,yp,xp,eps,dermat,n);
   sgefa(dermat,n,n,ipivot,&info);
   if(info!=-1)

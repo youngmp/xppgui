@@ -1,4 +1,5 @@
-#include <stdlib.h>  
+#include "mapview.h"
+#include "stdfix.h"  
 
 #include <sys/wait.h>
 #include <unistd.h>
@@ -40,6 +41,7 @@
 #include "menudrive.h"
 #include "tutor.h"
 #include "load_eqn.h"
+extern int manual_expose;
 extern char this_file[XPP_MAX_NAME];
 extern char *info_message,*ic_hint[],*sing_hint[],
 *null_hint[],*flow_hint[],*null_freeze[], *bvp_hint[],*color_hint[],
@@ -58,7 +60,7 @@ extern int SimulPlotFlag,current_pop,num_pops,ActiveWinList[];
 extern int DisplayHeight,DisplayWidth;
 extern int AutoFreezeFlag,NTable;
 extern Display *display;
-int screen;
+extern int screen;
 int status; 
 
 extern int TORUS;
@@ -218,10 +220,13 @@ void clear_draw_window()
 }
 
 void drw_all_scrns(){
- int i;
+  int i;
+  int me=manual_expose;
  int ic=current_pop;
+ manual_expose=0;
  if(SimulPlotFlag==0){
     redraw_all();
+    manual_expose=me;
  return;
  }
  
@@ -232,6 +237,7 @@ void drw_all_scrns(){
  
  make_active(ic,1);
  hi_lite(draw_win);
+     manual_expose=me;
 }
  
 void clr_all_scrns()
@@ -266,7 +272,7 @@ void run_the_commands(int com)
     return;
   }
   
-  if(com>=M_SG&&com<=M_SC){
+  if(com>=M_SG&&com<=M_SA){
     find_equilib_com(com-M_SG);
     return;
   }
@@ -330,6 +336,7 @@ void run_the_commands(int com)
   }
 
   if(com==M_EE){
+    map_overlay_clear();
     clr_all_scrns();
     DF_FLAG=0;
     return;
@@ -374,8 +381,8 @@ void run_the_commands(int com)
   }
   
   
-  if(com>=M_V2&&com<=M_VT)change_view_com(com-M_V2);
-  if(com>=M_UAN&&com<=M_UAR)make_adj_com(com-M_UAN);
+  if(com>=M_V2&&com<=M_VC)change_view_com(com-M_V2);
+  if((com>=M_UAN&&com<=M_UAR)||(com>=M_UAI&&com<=M_UAB)||com==M_UA2)make_adj_com(com-M_UAN);
   if(com>=M_UCN&&com<=M_UCA)set_col_par_com(com-M_UCN);
   if(com>=M_UPN&&com<=M_UPP)get_pmap_pars_com(com-M_UPN);
   if(com>=M_UHN&&com<=M_UH2)do_stochast_com(com-M_UHN);
@@ -435,15 +442,17 @@ void set_col_par()
 void make_adj()
 {
  Window temp=main_win;
- static char *n[]={"(N)ew adj","(M)ake H","(A)djoint","(O)rbit","(H)fun","(P)arameters","(R)ange"};
- static char key[]="nmaohpr";
+ /* shown in this order; the command number is the position of the key in cmdkey (as the keyboard shortcuts in kbs.h expect) */
+ static char *n[]={"(N)ew adj","(M)ake H","(A)djoint","(I)sostable","(F)loquet rho","(B)correction","(O)rbit","(H)fun","(2) H2","(P)arameters","(R)ange"};
+ static char key[]="nmaifboh2pr";
+ static char cmdkey[]="nmaohprifb   2";   /* index = command number - M_UAN; the blanks are numbers used by other menus */
  char ch;
  int i;
- ch=(char)pop_up_list(&temp,"Adjoint",n,key,7,10,0,10,11*DCURY+8,adj_hint,
+ ch=(char)pop_up_list(&temp,"Adjoint",n,key,11,13,0,10,11*DCURY+8,adj_hint,
 		      info_pop,info_message);
- for(i=0;i<7;i++)
-   if(ch==key[i])break;
- if(i>=0&&i<7)
+ for(i=0;i<14;i++)
+   if(ch!=' '&&ch==cmdkey[i])break;
+ if(i>=0&&i<14)
    run_the_commands(M_UAN+i);
 }
 
@@ -583,16 +592,16 @@ ch=(char)pop_up_list(&temp,"Bndry Value Prob",n,key,4,16,1,10,6*DCURY+8,
 void change_view()
 {
 Window temp=main_win;
- static char *n[]={"2D" ,"3D","Array","Toon"};
- static char key[]="23at"; 
+ static char *n[]={"2D" ,"3D","Array","Toon","Cobweb"};
+ static char key[]="23atc"; 
  char ch;
  int i;
  
- ch=(char)pop_up_list(&temp,"Axes",n,key,4,5,0,10,13*DCURY+8,
+ ch=(char)pop_up_list(&temp,"Axes",n,key,5,5,0,10,13*DCURY+8,
 		      view_hint,info_pop,info_message);
- for(i=0;i<4;i++)
+ for(i=0;i<5;i++)
    if(ch==key[i])break;
- if(i>=0&&i<4)run_the_commands(M_V2+i);
+ if(i>=0&&i<5)run_the_commands(M_V2+i);
 }
 
 
@@ -797,20 +806,20 @@ void froz_cline_stuff()
 void find_equilibrium()
 { 
   int i;
-  static char *n[]={"(G)o","(M)ouse","(R)ange","monte(C)ar"};
-  static char key[]="gmrc";
+  static char *n[]={"(G)o","(M)ouse","(R)ange","monte(C)ar","(A)ll 2D"};
+  static char key[]="gmrca";
   char ch;
   Window temp=main_win;
-  ch=(char)pop_up_list(&temp,"Equilibria",n,key,4,12,1,10,6*DCURY+8,
+  ch=(char)pop_up_list(&temp,"Equilibria",n,key,5,12,1,10,6*DCURY+8,
 		      sing_hint,info_pop,info_message);
  if(ch==27)
    return;
- for(i=0;i<4;i++){
+ for(i=0;i<5;i++){
    if(ch==key[i])
      break;
  }
 
- if(i>-1&&i<4)
+ if(i>-1&&i<5)
    run_the_commands(i+M_SG);
 }
  
@@ -821,16 +830,16 @@ void ini_data_menu()
 Window temp=main_win;
  static char *n[]={"(R)ange","(2)par range","(L)ast","(O)ld","(G)o","(M)ouse","(S)hift","(N)ew",
 		    "s(H)oot","(F)ile","form(U)la","m(I)ce","DAE guess",
-  "(B)ackward"};
-  static char key[]="r2logmsnhfuidb";
+  "(B)ackward","(P)eriodic"};
+  static char key[]="r2logmsnhfuidbp";
   char ch;
-  ch= (char)pop_up_list(&temp,"Integrate",n,key,14,13,3,10,3*DCURY+8,
+  ch= (char)pop_up_list(&temp,"Integrate",n,key,15,13,3,10,3*DCURY+8,
 			ic_hint,info_pop,info_message);
 
  if(ch==27)
     return;
    
-  for(i=0;i<14;i++){
+  for(i=0;i<15;i++){
     if(ch==key[i])
       break;
   }

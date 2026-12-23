@@ -25,7 +25,6 @@ ad-hoc signed per architecture by zig's linker; see README for running an
 unsigned app on macOS.
 """
 import argparse
-import io
 import os
 import shutil
 import stat
